@@ -1,0 +1,135 @@
+{% extends 'core/base.html' %}
+
+{% block title %}Nhập Lô Hàng Hàng Loạt Từ Excel - FruitFresh{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Breadcrumb & Back -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1">
+                    <li class="breadcrumb-item"><a href="{% url 'warehouse_dashboard' %}" class="text-decoration-none text-success">Khu Vực Thủ Kho</a></li>
+                    <li class="breadcrumb-item active">Nhập Lô Hàng Từ Excel</li>
+                </ol>
+            </nav>
+            <h2 class="fw-bold mb-0"><i class="fa-solid fa-file-excel text-success me-2"></i>Nhập Lô Hàng Hàng Loạt & Tạo Mã QR</h2>
+        </div>
+        <a href="{% url 'warehouse_dashboard' %}" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="fa-solid fa-arrow-left me-1"></i> Quay lại Kho
+        </a>
+    </div>
+
+    <div class="row g-4">
+        <!-- Cột Trái: Form Upload File -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
+                <h5 class="fw-bold mb-3"><i class="fa-solid fa-cloud-arrow-up text-primary me-2"></i>Tải Lên Bảng Kê Excel (.xlsx)</h5>
+                
+                <form method="POST" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    
+                    <div class="mb-4">
+                        <label for="excelFile" class="form-label fw-semibold">Chọn file Excel nhập kho:</label>
+                        <input class="form-control form-control-lg" type="file" id="excelFile" name="excel_file" accept=".xlsx, .xls" required>
+                        <div class="form-text small">Hệ thống hỗ trợ file Excel <code>.xlsx</code> với đầy đủ định dạng mã lô và hạn dùng.</div>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-success fw-bold px-4 py-2 rounded-3 shadow-sm flex-fill">
+                            <i class="fa-solid fa-bolt me-1"></i> Bắt Đầu Xử Lý & Sinh Tem QR
+                        </button>
+                        <a href="{% url 'download_excel_template' %}" class="btn btn-outline-primary fw-semibold px-3 py-2 rounded-3">
+                            <i class="fa-solid fa-download me-1"></i> Tải File Mẫu (.xlsx)
+                        </a>
+                    </div>
+                </form>
+
+                <hr class="my-4">
+
+                <div class="alert alert-info border-0 rounded-3 mb-0 small">
+                    <i class="fa-solid fa-circle-info me-2"></i>
+                    <strong>Cơ chế tự động:</strong> Khi tải file thành công, hệ thống sẽ:
+                    <ul class="mb-0 mt-1 ps-3">
+                        <li>Khởi tạo bản ghi trong bảng <code>Batch</code> của SQL Server.</li>
+                        <li>Tự động vẽ tem mã QR độ phân giải cao và lưu trữ vào thư mục <code>media/qr_codes/</code>.</li>
+                        <li>Cộng dồn tồn kho của loại trái cây tương ứng nếu đã chỉ định buồng bảo quản.</li>
+                        <li>Ghi nhận nhật ký kiểm toán vào <code>ActivityLog</code>.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cột Phải: Hướng Dẫn Cột & Cấu Trúc File Mẫu -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
+                <h5 class="fw-bold mb-3"><i class="fa-solid fa-table-list text-success me-2"></i>Quy Định Các Cột Trong Bảng Tính</h5>
+                <p class="text-muted small">Vui lòng điền đúng thứ tự 7 cột sau để đảm bảo dữ liệu được import chính xác 100%:</p>
+
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm small align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>#</th>
+                                <th>Tên Cột</th>
+                                <th>Bắt buộc</th>
+                                <th>Ví dụ</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>1</td>
+                                <td><strong>Mã Lô</strong></td>
+                                <td><span class="badge bg-danger">Có</span></td>
+                                <td><code>BATCH-ENVY-002</code></td>
+                            </tr>
+                            <tr>
+                                <td>2</td>
+                                <td><strong>Tên Trái Cây</strong></td>
+                                <td><span class="badge bg-danger">Có</span></td>
+                                <td>Táo Envy Mỹ (Size 30)</td>
+                            </tr>
+                            <tr>
+                                <td>3</td>
+                                <td><strong>Buồng Kho</strong></td>
+                                <td><span class="badge bg-secondary">Tùy chọn</span></td>
+                                <td>Kho Lạnh Ôn Đới A1</td>
+                            </tr>
+                            <tr>
+                                <td>4</td>
+                                <td><strong>Số Lượng</strong></td>
+                                <td><span class="badge bg-danger">Có</span></td>
+                                <td><code>150</code></td>
+                            </tr>
+                            <tr>
+                                <td>5</td>
+                                <td><strong>Nhà Cung Cấp</strong></td>
+                                <td><span class="badge bg-secondary">Tùy chọn</span></td>
+                                <td>Envy Global Produce</td>
+                            </tr>
+                            <tr>
+                                <td>6</td>
+                                <td><strong>Ngày Thu Hoạch</strong></td>
+                                <td><span class="badge bg-secondary">Tùy chọn</span></td>
+                                <td><code>2026-10-10</code></td>
+                            </tr>
+                            <tr>
+                                <td>7</td>
+                                <td><strong>Hạn Dùng (FEFO)</strong></td>
+                                <td><span class="badge bg-danger">Có</span></td>
+                                <td><code>2026-11-25</code></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="text-end mt-2">
+                    <a href="/static/excel_templates/Template_Nhap_Kho.xlsx" download class="text-decoration-none small fw-bold text-success">
+                        <i class="fa-solid fa-file-arrow-down me-1"></i> Nhấp vào đây để tải file mẫu chuẩn về máy tính
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

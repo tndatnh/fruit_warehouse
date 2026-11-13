@@ -1,0 +1,226 @@
+{% extends 'core/base.html' %}
+{% load humanize %}
+{% load currency_filters %}
+
+{% block title %}Bảng Điều Khiển Bán Hàng - FruitFresh{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Top Banner -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-3 border-bottom">
+        <div>
+            <span class="badge bg-info text-dark px-3 py-2 rounded-pill fw-bold mb-2">
+                <i class="fa-solid fa-clipboard-list me-1"></i> KHU VỰC BÁN HÀNG
+            </span>
+            <h2 class="fw-bold mb-1">Quản Lý Đơn Hàng & Tồn Kho Sản Phẩm</h2>
+            <p class="text-muted small mb-0">Tiếp nhận đơn hàng trực tuyến từ khách hàng và kiểm tra tồn kho khả dụng</p>
+        </div>
+        <div class="mt-3 mt-md-0">
+            <a href="{% url 'export_sales_excel' %}" class="btn btn-primary fw-semibold px-3 py-2 rounded-3 shadow-sm">
+                <i class="fa-solid fa-file-excel me-2"></i>Xuất Excel Báo Cáo Doanh Thu
+            </a>
+        </div>
+    </div>
+
+    <!-- Inventory overview table -->
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-4">
+        <div class="card-header bg-white py-3 border-bottom">
+            <h5 class="fw-bold mb-0"><i class="fa-solid fa-apple-whole text-success me-2"></i>Tình Trạng Tồn Kho Trái Cây Mở Bán</h5>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light text-muted small text-uppercase">
+                    <tr>
+                        <th class="ps-4" style="width: 70px;">Hình ảnh</th>
+                        <th>Tên Trái Cây</th>
+                        <th>Danh mục</th>
+                        <th>Đơn Giá Bán</th>
+                        <th>Tồn Kho</th>
+                        <th>Xuất Xứ</th>
+                        <th class="text-end pe-4">Trạng Thái</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fruit in fruits %}
+                    <tr>
+                        <td class="ps-4">
+                            {% if fruit.image %}
+                            <img src="{{ fruit.image.url }}" alt="{{ fruit.name }}" width="45" height="45" class="rounded-3 border object-fit-cover shadow-sm">
+                            {% else %}
+                            <div class="bg-light rounded-3 border d-flex align-items-center justify-content-center text-muted" style="width: 45px; height: 45px;">
+                                <i class="fa-solid fa-lemon"></i>
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td class="fw-bold text-dark">{{ fruit.name }}</td>
+                        <td><span class="badge bg-secondary-subtle text-dark">{{ fruit.category.name }}</span></td>
+                        <td class="text-danger fw-bold">{{ fruit.price|floatformat:0 }} đ / {{ fruit.unit }}</td>
+                        <td>
+                            <strong class="{% if fruit.stock < 100 %}text-warning{% else %}text-success{% endif %}">
+                                {{ fruit.stock }} {{ fruit.unit }}
+                            </strong>
+                        </td>
+                        <td>{{ fruit.origin }}</td>
+                        <td class="text-end pe-4">
+                            {% if fruit.is_active %}
+                            <span class="badge bg-success">Đang mở bán</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Tạm ngưng</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-muted">Chưa có sản phẩm trái cây.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Orders list table -->
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
+        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0"><i class="fa-solid fa-receipt text-info me-2"></i>Đơn Hàng Mới Nhận</h5>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light text-muted small text-uppercase">
+                    <tr>
+                        <th class="ps-4">Mã Đơn</th>
+                        <th>Khách Hàng</th>
+                        <th>Người Nhận / SĐT</th>
+                        <th>Tổng Tiền</th>
+                        <th>Thanh Toán</th>
+                        <th>Trạng Thái</th>
+                        <th>Ngày Đặt</th>
+                        <th class="text-end pe-4">Thao Tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in orders %}
+                    <tr>
+                        <td class="ps-4 fw-bold font-monospace text-primary">#{{ order.order_code }}</td>
+                        <td>{{ order.customer.username|default:"Khách vãng lai" }}</td>
+                        <td>
+                            <strong>{{ order.recipient_name|default:order.customer.username }}</strong><br>
+                            <small class="text-muted">{{ order.recipient_phone|default:"Chưa có SĐT" }}</small>
+                        </td>
+                        <td class="text-danger fw-bold">{{ order.total_amount|vnd }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ order.get_payment_method_display }}</span></td>
+                        <td>
+                            <select class="form-select form-select-sm fw-semibold shadow-none border rounded-3 status-select" 
+                                    id="status-select-{{ order.order_code }}"
+                                    data-original="{{ order.status }}"
+                                    onchange="updateOrderStatus('{{ order.order_code }}', this)"
+                                    style="min-width: 155px; font-size: 0.82rem;">
+                                <option value="pending" {% if order.status == 'pending' %}selected{% endif %}>⏳ Chờ xác nhận</option>
+                                <option value="confirmed" {% if order.status == 'confirmed' %}selected{% endif %}>✅ Đã xác nhận</option>
+                                <option value="shipping" {% if order.status == 'shipping' %}selected{% endif %}>🚚 Đang giao hàng</option>
+                                <option value="completed" {% if order.status == 'completed' %}selected{% endif %}>🎉 Hoàn thành</option>
+                                <option value="cancelled" {% if order.status == 'cancelled' %}selected{% endif %}>❌ Đã hủy</option>
+                            </select>
+                        </td>
+                        <td class="text-muted small">{{ order.created_at|date:"H:i d/m/Y" }}</td>
+                        <td class="text-end pe-4">
+                            <a href="{% url 'print_order_invoice' order.order_code %}" target="_blank" class="btn btn-sm btn-outline-dark">
+                                <i class="fa-solid fa-print me-1"></i>Hóa Đơn
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-4 text-muted">Chưa có đơn hàng nào phát sinh.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="toastContainer" class="position-fixed top-0 end-0 p-3" style="z-index: 1090;"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function colorizeSelect(selectElem) {
+    const val = selectElem.value;
+    if (val === 'pending') {
+        selectElem.style.backgroundColor = '#fffbeb';
+        selectElem.style.color = '#b45309';
+        selectElem.style.borderColor = '#fde68a';
+    } else if (val === 'confirmed') {
+        selectElem.style.backgroundColor = '#eff6ff';
+        selectElem.style.color = '#1d4ed8';
+        selectElem.style.borderColor = '#bfdbfe';
+    } else if (val === 'shipping') {
+        selectElem.style.backgroundColor = '#f0fdf4';
+        selectElem.style.color = '#15803d';
+        selectElem.style.borderColor = '#bbf7d0';
+    } else if (val === 'completed') {
+        selectElem.style.backgroundColor = '#ecfdf5';
+        selectElem.style.color = '#047857';
+        selectElem.style.borderColor = '#a7f3d0';
+    } else if (val === 'cancelled') {
+        selectElem.style.backgroundColor = '#fef2f2';
+        selectElem.style.color = '#b91c1c';
+        selectElem.style.borderColor = '#fecaca';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.status-select').forEach(sel => colorizeSelect(sel));
+});
+
+function updateOrderStatus(orderCode, selectElem) {
+    const newStatus = selectElem.value;
+    const oldStatus = selectElem.getAttribute('data-original');
+    
+    selectElem.disabled = true;
+
+    fetch("{% url 'api_update_order_status' %}", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            order_code: orderCode,
+            status: newStatus
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        selectElem.disabled = false;
+        if (data.success) {
+            selectElem.setAttribute('data-original', newStatus);
+            colorizeSelect(selectElem);
+            
+            const toastContainer = document.getElementById('toastContainer');
+            if (toastContainer) {
+                toastContainer.innerHTML = `
+                    <div class="alert alert-success alert-dismissible fade show shadow-lg border-0 rounded-3 text-start" role="alert" style="min-width: 300px;">
+                        <i class="fa-solid fa-circle-check text-success me-2 fs-5 align-middle"></i>
+                        <span class="align-middle fw-semibold">${data.message}</span>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>`;
+                setTimeout(() => { toastContainer.innerHTML = ''; }, 3500);
+            }
+        } else {
+            alert("Lỗi: " + data.message);
+            selectElem.value = oldStatus;
+            colorizeSelect(selectElem);
+        }
+    })
+    .catch(err => {
+        selectElem.disabled = false;
+        selectElem.value = oldStatus;
+        colorizeSelect(selectElem);
+        console.error("Lỗi khi cập nhật trạng thái đơn hàng:", err);
+        alert("Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng!");
+    });
+}
+</script>
+{% endblock %}

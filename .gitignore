@@ -1,0 +1,25 @@
+# Environment variables (Tối mật, không đẩy lên Git)
+.env
+*.env
+
+# SQLite local temporary test files
+*.sqlite3
+*.db
+
+# Python cache & virtualenv
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+.pytest_cache/
+venv/
+env/
+.venv/
+
+# Django media & static generated
+staticfiles/
+media/qr_codes/*
+
+# IDE
+.vscode/
+.idea/

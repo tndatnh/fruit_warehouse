@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>In Tem Nhãn QR Lô Hàng - FruitFresh</title>
+    <!-- Bootstrap 5 CSS & FontAwesome -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body {
+            background-color: #f0f2f5;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            color: #111;
+        }
+        .label-card {
+            background: #fff;
+            border: 2px dashed #999;
+            border-radius: 8px;
+            padding: 16px;
+            width: 360px;
+            margin: 10px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+            display: inline-block;
+            vertical-align: top;
+            page-break-inside: avoid;
+        }
+        .label-header {
+            border-bottom: 2px solid #2e7d32;
+            padding-bottom: 6px;
+            margin-bottom: 10px;
+        }
+        .brand-title {
+            color: #2e7d32;
+            font-size: 14px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .fruit-title {
+            font-size: 18px;
+            font-weight: 800;
+            color: #000;
+            line-height: 1.2;
+            margin-bottom: 4px;
+        }
+        .qr-wrapper {
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 4px;
+            display: inline-block;
+        }
+        .info-row {
+            font-size: 12px;
+            margin-bottom: 4px;
+            line-height: 1.3;
+        }
+        .fefo-highlight {
+            background-color: #fee2e2;
+            color: #991b1b;
+            font-weight: bold;
+            padding: 2px 6px;
+            border-radius: 4px;
+            display: inline-block;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background: none;
+                padding: 0;
+                margin: 0;
+            }
+            .label-card {
+                box-shadow: none;
+                margin: 6px;
+                border: 1px dashed #333;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Top Bar Control -->
+    <div class="no-print bg-white border-bottom py-3 mb-4 sticky-top shadow-sm">
+        <div class="container d-flex justify-content-between align-items-center">
+            <div>
+                <a href="{% url 'warehouse_dashboard' %}" class="btn btn-outline-secondary btn-sm me-2">
+                    <i class="fa-solid fa-arrow-left me-1"></i> Quay lại Kho
+                </a>
+                <span class="fw-bold fs-5 text-dark">
+                    <i class="fa-solid fa-print text-success me-2"></i>Xem Trước Tem Nhãn Mã QR ({{ batches|length }} tem)
+                </span>
+            </div>
+            <div>
+                <button onclick="window.print()" class="btn btn-success fw-bold px-4 rounded-pill shadow-sm">
+                    <i class="fa-solid fa-print me-1"></i> In Ngay (Ctrl + P)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Labels Container -->
+    <div class="container text-center">
+        <div class="d-flex flex-wrap justify-content-center">
+            {% for b in batches %}
+            <div class="label-card text-start">
+                <!-- Header -->
+                <div class="label-header d-flex justify-content-between align-items-center">
+                    <div class="brand-title">
+                        <i class="fa-solid fa-leaf text-success me-1"></i>FRUITFRESH COLD CHAIN
+                    </div>
+                    <span class="badge bg-dark font-monospace" style="font-size: 11px;">{{ b.batch_code }}</span>
+                </div>
+
+                <!-- Product Name -->
+                <div class="fruit-title">{{ b.fruit.name }}</div>
+                <div class="text-muted small mb-2"><i class="fa-solid fa-tag me-1"></i>Xuất xứ: {{ b.fruit.origin|default:"Chính ngạch" }}</div>
+
+                <div class="row align-items-center mb-2">
+                    <!-- QR Image -->
+                    <div class="col-5 text-center">
+                        <div class="qr-wrapper">
+                            {% if b.qr_image %}
+                            <img src="{{ b.qr_image.url }}" alt="QR Code" width="110" height="110">
+                            {% else %}
+                            <div class="p-3 text-muted small">Chưa có QR</div>
+                            {% endif %}
+                        </div>
+                        <div class="font-monospace small text-muted mt-1" style="font-size: 10px;">{{ b.qr_code }}</div>
+                    </div>
+
+                    <!-- Details -->
+                    <div class="col-7 ps-1">
+                        <div class="info-row">
+                            <span class="text-muted">Buồng kho:</span><br>
+                            <strong>{{ b.storage_zone.name|default:"Kho tổng hợp" }}</strong>
+                        </div>
+                        <div class="info-row">
+                            <span class="text-muted">Số lượng đóng:</span><br>
+                            <strong>{{ b.current_quantity }} {{ b.fruit.unit }}</strong>
+                        </div>
+                        <div class="info-row">
+                            <span class="text-muted">Ngày thu hoạch:</span><br>
+                            <span>{{ b.harvest_date|date:"d/m/Y"|default:"Theo chứng từ" }}</span>
+                        </div>
+                        <div class="info-row mt-1">
+                            <span class="text-muted">HSD (FEFO):</span><br>
+                            <span class="fefo-highlight">{{ b.expiry_date|date:"d/m/Y" }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer of Label -->
+                <div class="border-top pt-2 d-flex justify-content-between align-items-center text-muted" style="font-size: 10px;">
+                    <div>NCC: {{ b.supplier|default:"Kho Trung Tâm"|truncatechars:20 }}</div>
+                    <div>Hệ thống IoT Giám Sát</div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="p-5 text-muted">
+                <h5>Không có tem lô hàng nào để in.</h5>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</body>
+</html>

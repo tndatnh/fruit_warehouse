@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "author": "Nguyen Hoang Tien Dat",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 40, "left": 80, "attrs": {} },
+    { "type": "wokwi-dht22", "id": "dhtA", "top": -100, "left": 0, "attrs": { "temperature": "2.5", "humidity": "90" } },
+    { "type": "wokwi-dht22", "id": "dhtB", "top": -100, "left": 160, "attrs": { "temperature": "13.0", "humidity": "85" } },
+    { "type": "wokwi-dht22", "id": "dhtC", "top": -100, "left": 320, "attrs": { "temperature": "22.0", "humidity": "68" } }
+  ],
+  "connections": [
+    [ "esp:GND.1", "dhtA:GND", "black", [ "v0" ] ],
+    [ "esp:3V3", "dhtA:VCC", "red", [ "v0" ] ],
+    [ "esp:D15", "dhtA:SDA", "green", [ "v0" ] ],
+
+    [ "esp:GND.1", "dhtB:GND", "black", [ "v0" ] ],
+    [ "esp:3V3", "dhtB:VCC", "red", [ "v0" ] ],
+    [ "esp:RX2", "dhtB:SDA", "blue", [ "v0" ] ],
+
+    [ "esp:GND.1", "dhtC:GND", "black", [ "v0" ] ],
+    [ "esp:3V3", "dhtC:VCC", "red", [ "v0" ] ],
+    [ "esp:TX2", "dhtC:SDA", "orange", [ "v0" ] ]
+  ],
+  "dependencies": {}
+}

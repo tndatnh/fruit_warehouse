@@ -1,0 +1,206 @@
+{% extends 'core/base.html' %}
+{% load humanize %}
+{% load currency_filters %}
+
+{% block title %}Thanh Toán Đơn Hàng - FruitFresh{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-success">Trang chủ</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'cart_detail' %}" class="text-decoration-none text-success">Giỏ hàng</a></li>
+            <li class="breadcrumb-item active">Thanh toán</li>
+        </ol>
+    </nav>
+
+    <div class="mb-4">
+        <h2 class="fw-bold mb-1 text-dark"><i class="fa-solid fa-credit-card text-success me-2"></i>Thanh Toán & Đặt Hàng</h2>
+        <p class="text-muted small mb-0">Vui lòng kiểm tra địa chỉ nhận hàng và lựa chọn phương thức thanh toán thuận tiện nhất.</p>
+    </div>
+
+    <form method="POST" action="{% url 'checkout' %}">
+        {% csrf_token %}
+        <div class="row g-4">
+            <!-- Cột Trái: Thông Tin Giao Hàng & Phương Thức Thanh Toán -->
+            <div class="col-lg-7">
+                <!-- Card 1: Địa Chỉ Nhận Hàng -->
+                <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
+                    <h5 class="fw-bold text-dark mb-3">
+                        <i class="fa-solid fa-truck-ramp-box text-primary me-2"></i>1. Thông Tin Nhận Hàng
+                    </h5>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Họ và tên người nhận <span class="text-danger">*</span></label>
+                            <input type="text" name="shipping_name" class="form-control" value="{{ profile.full_name|default:user.username }}" required placeholder="Nguyễn Văn A">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Số điện thoại liên hệ <span class="text-danger">*</span></label>
+                            <input type="tel" name="shipping_phone" class="form-control" value="{{ profile.phone|default:'' }}" required placeholder="0912 345 678">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Địa chỉ nhận hàng chi tiết <span class="text-danger">*</span></label>
+                            <input type="text" name="shipping_address" class="form-control" value="{{ profile.address|default:'' }}" required placeholder="Số nhà, tên đường, Phường/Xã, Quận/Huyện, Tỉnh/TP">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Ghi chú cho shipper / Yêu cầu đóng gói (Tùy chọn)</label>
+                            <textarea name="notes" class="form-control" rows="2" placeholder="Ví dụ: Giao giờ hành chính, gọi trước khi đến..."></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card 2: Phương Thức Thanh Toán -->
+                <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
+                    <h5 class="fw-bold text-dark mb-3">
+                        <i class="fa-solid fa-wallet text-success me-2"></i>2. Lựa Chọn Phương Thức Thanh Toán
+                    </h5>
+
+                    <div class="d-flex flex-column gap-3">
+                        <!-- Option 1: VNPAY -->
+                        <div class="border rounded-4 p-3 payment-option selected-option position-relative" style="cursor: pointer;" onclick="selectPayment('VNPAY')">
+                            <div class="form-check d-flex align-items-center">
+                                <input class="form-check-input me-3 fs-5" type="radio" name="payment_method" id="pay_vnpay" value="VNPAY" checked>
+                                <label class="form-check-label flex-grow-1" for="pay_vnpay" style="cursor: pointer;">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap">
+                                        <div>
+                                            <strong class="text-dark d-block">Cổng thanh toán điện tử VNPAY</strong>
+                                            <small class="text-muted">Quét VNPAY-QR, Thẻ ATM nội địa 40+ ngân hàng, Thẻ Visa/Mastercard</small>
+                                        </div>
+                                        <span class="badge bg-primary px-3 py-2 fw-bold text-uppercase mt-2 mt-sm-0">
+                                            <i class="fa-solid fa-qrcode me-1"></i> VNPAY Sandbox
+                                        </span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Option 2: VietQR Chuyển Khoản -->
+                        <div class="border rounded-4 p-3 payment-option position-relative" style="cursor: pointer;" onclick="selectPayment('BANK_TRANSFER')">
+                            <div class="form-check d-flex align-items-center">
+                                <input class="form-check-input me-3 fs-5" type="radio" name="payment_method" id="pay_bank" value="BANK_TRANSFER">
+                                <label class="form-check-label flex-grow-1" for="pay_bank" style="cursor: pointer;">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap">
+                                        <div>
+                                            <strong class="text-dark d-block">Chuyển khoản nhanh qua VietQR (NAPAS 247)</strong>
+                                            <small class="text-muted">Quét mã QR bằng App của mọi ngân hàng, tự động điền số tiền và nội dung</small>
+                                        </div>
+                                        <span class="badge bg-success px-3 py-2 fw-bold text-uppercase mt-2 mt-sm-0">
+                                            <i class="fa-solid fa-bolt me-1"></i> VietQR
+                                        </span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Option 3: COD -->
+                        <div class="border rounded-4 p-3 payment-option position-relative" style="cursor: pointer;" onclick="selectPayment('COD')">
+                            <div class="form-check d-flex align-items-center">
+                                <input class="form-check-input me-3 fs-5" type="radio" name="payment_method" id="pay_cod" value="COD">
+                                <label class="form-check-label flex-grow-1" for="pay_cod" style="cursor: pointer;">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <strong class="text-dark d-block">Thanh toán khi nhận hàng (COD)</strong>
+                                            <small class="text-muted">Kiểm tra trái cây tươi ngon trước khi thanh toán tiền mặt cho shipper</small>
+                                        </div>
+                                        <span class="badge bg-secondary px-3 py-2 fw-bold text-uppercase">
+                                            <i class="fa-solid fa-money-bill-wave me-1"></i> Tiền mặt
+                                        </span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cột Phải: Xem Lại Giỏ Hàng & Nút Xác Nhận -->
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm rounded-4 bg-white p-4 sticky-top" style="top: 90px;">
+                    <h5 class="fw-bold text-dark border-bottom pb-3 mb-3">
+                        Đơn Hàng Của Bạn ({{ cart_items|length }})
+                    </h5>
+
+                    <!-- Item list preview -->
+                    <div class="overflow-auto mb-3" style="max-height: 250px;">
+                        {% for ci in cart_items %}
+                        <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                            <div class="d-flex align-items-center">
+                                {% if ci.fruit.image %}
+                                <img src="{{ ci.fruit.image.url }}" alt="{{ ci.fruit.name }}" width="45" height="45" class="rounded-3 object-fit-cover me-2 border">
+                                {% endif %}
+                                <div>
+                                    <div class="fw-bold text-dark small">{{ ci.fruit.name }}</div>
+                                    <small class="text-muted">{{ ci.quantity }} {{ ci.fruit.unit }} x {{ ci.fruit.price|vnd }}</small>
+                                </div>
+                            </div>
+                            <span class="fw-bold text-dark small">{{ ci.subtotal|vnd }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-2 small">
+                        <span class="text-muted">Tạm tính:</span>
+                        <strong class="text-dark">{{ total_amount|vnd }}</strong>
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-2 small">
+                        <span class="text-muted">Phí giao hàng:</span>
+                        <span class="text-success fw-bold">Miễn phí giao hàng</span>
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-3 small">
+                        <span class="text-muted">Kho lạnh xuất quả:</span>
+                        <span class="badge bg-success-subtle text-success">Kho chuẩn nhiệt ẩm IoT</span>
+                    </div>
+
+                    <hr class="my-3">
+
+                    <div class="d-flex justify-content-between align-items-baseline mb-4">
+                        <span class="fs-5 fw-bold text-dark">Tổng cộng:</span>
+                        <span class="fs-3 fw-bold text-danger">{{ total_amount|vnd }}</span>
+                    </div>
+
+                    <button type="submit" id="btnSubmitOrder" class="btn btn-success w-100 py-3 fw-bold rounded-3 shadow text-uppercase fs-6">
+                        <i class="fa-solid fa-shield-halved me-2"></i> Xác Nhận Thanh Toán VNPAY
+                    </button>
+
+                    <div class="text-center mt-3">
+                        <a href="{% url 'cart_detail' %}" class="text-decoration-none small text-muted">
+                            <i class="fa-solid fa-pen-to-square me-1"></i> Sửa lại giỏ hàng
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function selectPayment(method) {
+    document.querySelectorAll('.payment-option').forEach(el => el.classList.remove('border-success', 'bg-success', 'bg-opacity-10'));
+    const btn = document.getElementById('btnSubmitOrder');
+
+    if (method === 'VNPAY') {
+        document.getElementById('pay_vnpay').checked = true;
+        btn.innerHTML = '<i class="fa-solid fa-arrow-right-to-bracket me-2"></i> Chuyển Sang Cổng VNPAY Để Thanh Toán';
+        btn.className = 'btn btn-primary w-100 py-3 fw-bold rounded-3 shadow text-uppercase fs-6';
+    } else if (method === 'BANK_TRANSFER') {
+        document.getElementById('pay_bank').checked = true;
+        btn.innerHTML = '<i class="fa-solid fa-qrcode me-2"></i> Đặt Hàng & Nhận Mã VietQR';
+        btn.className = 'btn btn-success w-100 py-3 fw-bold rounded-3 shadow text-uppercase fs-6';
+    } else {
+        document.getElementById('pay_cod').checked = true;
+        btn.innerHTML = '<i class="fa-solid fa-check-circle me-2"></i> Đặt Hàng Nhận Tiền Mặt (COD)';
+        btn.className = 'btn btn-success w-100 py-3 fw-bold rounded-3 shadow text-uppercase fs-6';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    selectPayment('VNPAY');
+});
+</script>
+{% endblock %}

@@ -1,0 +1,675 @@
+{% extends 'core/base.html' %}
+
+{% block title %}Trung Tâm Giám Sát IoT Kho Lạnh - FruitFresh{% endblock %}
+
+{% block extra_css %}
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<style>
+    .sensor-reading-badge {
+        font-size: 1.8rem;
+        font-weight: 800;
+        letter-spacing: -0.5px;
+    }
+    .pulse-online {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background-color: #22c55e;
+        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+        animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+        70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+    .status-card-danger {
+        border-left: 5px solid #dc3545 !important;
+        background-color: #fff5f5;
+    }
+    .status-card-success {
+        border-left: 5px solid #198754 !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Top Banner -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-3 border-bottom">
+        <div>
+            <span class="badge bg-primary text-white px-3 py-2 rounded-pill fw-bold mb-2">
+                <i class="fa-solid fa-microchip me-1"></i> KHU VỰC KỸ THUẬT VIÊN IOT
+            </span>
+            <h2 class="fw-bold mb-1">Trung Tâm Giám Sát Môi Trường Kho & Cảm Biến</h2>
+            <p class="text-muted small mb-0">Thu thập chuỗi thời gian ESP32 + DHT22 qua giao thức MQTT/HTTP & Tự động gửi cảnh báo vi phạm ngưỡng qua Telegram Bot</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3 mt-md-0">
+            <a href="{% url 'export_iot_telemetry_excel' %}" class="btn btn-success fw-bold px-3 py-2 rounded-3 shadow-sm">
+                <i class="fa-solid fa-file-excel me-1"></i> Xuất Nhật Ký IoT (Excel)
+            </a>
+            <button class="btn btn-warning fw-bold px-3 py-2 rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#simulatorModal">
+                <i class="fa-solid fa-sliders me-1"></i> Bộ Giả Lập IoT (Simulator)
+            </button>
+            <button id="btnTestTelegram" class="btn btn-outline-danger fw-semibold px-3 py-2 rounded-3 shadow-sm">
+                <i class="fa-brands fa-telegram me-1"></i> Test Bot Telegram
+            </button>
+            <a href="/iot/firmware/code/" target="_blank" class="btn btn-outline-secondary fw-semibold px-3 py-2 rounded-3" data-bs-toggle="modal" data-bs-target="#firmwareModal">
+                <i class="fa-solid fa-code me-1"></i> Code ESP32 (Wokwi)
+            </a>
+        </div>
+    </div>
+
+    <!-- Storage Zones Cards -->
+    <div class="row g-4 mb-4">
+        {% for r in zone_readings %}
+        <div class="col-lg-4 col-md-6">
+            <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden bg-white status-card-success" id="card-zone-{{ r.zone.id }}">
+                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold mb-0 text-dark">{{ r.zone.name }}</h5>
+                        <small class="text-muted">{{ r.zone.location }}</small>
+                    </div>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill">
+                        <span class="pulse-online me-1"></span> Online
+                    </span>
+                </div>
+                <div class="card-body p-4">
+                    <!-- Real-time metrics -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <div class="p-3 bg-light rounded-3 text-center border">
+                                <span class="small text-muted d-block mb-1">Nhiệt độ hiện tại</span>
+                                <div class="sensor-reading-badge text-danger" id="zone-temp-{{ r.zone.id }}">
+                                    {{ r.latest_data.temperature|default:r.zone.target_temperature }}°C
+                                </div>
+                                <small class="text-muted" style="font-size: 11px;">Mục tiêu: {{ r.zone.target_temperature }}°C</small>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-3 bg-light rounded-3 text-center border">
+                                <span class="small text-muted d-block mb-1">Độ ẩm hiện tại</span>
+                                <div class="sensor-reading-badge text-primary" id="zone-hum-{{ r.zone.id }}">
+                                    {{ r.latest_data.humidity|default:r.zone.target_humidity }}%
+                                </div>
+                                <small class="text-muted" style="font-size: 11px;">Mục tiêu: {{ r.zone.target_humidity }}%</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Threshold & Safety Envelope -->
+                    {% if r.zone.threshold %}
+                    <div class="p-3 bg-warning-subtle rounded-3 border border-warning-subtle small mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="text-dark">
+                                <i class="fa-solid fa-triangle-exclamation text-warning me-1"></i>Ngưỡng an toàn bảo quản:
+                            </strong>
+                            <button class="btn btn-sm btn-link text-decoration-none p-0 fw-bold" onclick="openThresholdModal({{ r.zone.id }}, '{{ r.zone.name }}', {{ r.zone.threshold.min_temperature }}, {{ r.zone.threshold.max_temperature }}, {{ r.zone.threshold.min_humidity }}, {{ r.zone.threshold.max_humidity }})">
+                                Chỉnh sửa <i class="fa-solid fa-pen ms-1"></i>
+                            </button>
+                        </div>
+                        <div class="d-flex justify-content-between text-secondary">
+                            <span>Nhiệt độ an toàn:</span>
+                            <strong class="text-dark" id="disp-t-range-{{ r.zone.id }}">{{ r.zone.threshold.min_temperature }}°C ~ {{ r.zone.threshold.max_temperature }}°C</strong>
+                        </div>
+                        <div class="d-flex justify-content-between text-secondary">
+                            <span>Độ ẩm an toàn:</span>
+                            <strong class="text-dark" id="disp-h-range-{{ r.zone.id }}">{{ r.zone.threshold.min_humidity }}% ~ {{ r.zone.threshold.max_humidity }}%</strong>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <div class="d-flex justify-content-between align-items-center small text-muted">
+                        <span>Cảm biến: <strong>{{ r.sensor.sensor_code|default:"DHT22" }}</strong></span>
+                        <span id="zone-updated-{{ r.zone.id }}">{{ r.latest_data.recorded_at|date:"H:i:s d/m"|default:"Vừa cập nhật" }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Chart.js Real-time Telemetry Section -->
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-4">
+        <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0">
+                <i class="fa-solid fa-chart-line text-primary me-2"></i>Biểu Đồ Chuỗi Thời Gian Môi Trường Kho (15 Điểm Đo Gần Nhất)
+            </h5>
+            <div class="d-flex align-items-center gap-2 mt-2 mt-sm-0">
+                <label class="small text-muted mb-0">Chọn buồng:</label>
+                <select id="selectChartZone" class="form-select form-select-sm" style="width: 220px;" onchange="loadChartData()">
+                    {% for zone in storage_zones %}
+                    <option value="{{ zone.id }}">{{ zone.name }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-sm btn-outline-success rounded-3" onclick="loadChartData()" title="Làm mới biểu đồ">
+                    <i class="fa-solid fa-rotate"></i>
+                </button>
+            </div>
+        </div>
+        <div class="card-body p-4">
+            <div style="height: 320px; position: relative;">
+                <canvas id="iotTelemetryChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alert Log & Hardware List Grid -->
+    <div class="row g-4">
+        <!-- Nhật ký cảnh báo gần nhất -->
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white h-100">
+                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold mb-0">
+                        <i class="fa-solid fa-bell text-danger me-2"></i>Nhật Ký Cảnh Báo Telegram Gần Nhất
+                    </h5>
+                    <span class="badge bg-danger rounded-pill">{{ recent_alerts.count }} cảnh báo</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light text-muted text-uppercase">
+                            <tr>
+                                <th class="ps-3">Thời điểm</th>
+                                <th>Buồng Kho</th>
+                                <th>Loại Cảnh Báo</th>
+                                <th>Nhiệt/Ẩm Đo</th>
+                                <th class="text-end pe-3">Telegram</th>
+                            </tr>
+                        </thead>
+                        <tbody id="alertLogTableBody">
+                            {% for alert in recent_alerts %}
+                            <tr>
+                                <td class="ps-3 text-muted">{{ alert.created_at|date:"H:i:s d/m" }}</td>
+                                <td class="fw-bold">{{ alert.storage_zone.name }}</td>
+                                <td>
+                                    {% if alert.alert_type == 'over_temp' %}
+                                    <span class="badge bg-danger">Quá nhiệt</span>
+                                    {% elif alert.alert_type == 'under_temp' %}
+                                    <span class="badge bg-info text-dark">Dưới nhiệt</span>
+                                    {% elif alert.alert_type == 'over_humidity' %}
+                                    <span class="badge bg-warning text-dark">Quá ẩm</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">{{ alert.get_alert_type_display }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <strong>{{ alert.temperature }}°C</strong> / {{ alert.humidity }}%
+                                </td>
+                                <td class="text-end pe-3">
+                                    {% if alert.telegram_sent %}
+                                    <span class="badge bg-success" title="Đã gửi qua Bot Telegram"><i class="fa-solid fa-paper-plane me-1"></i>Đã gửi</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">Demo Mode</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="5" class="text-center py-4 text-muted">
+                                    <i class="fa-solid fa-circle-check text-success me-1"></i> Toàn bộ các buồng kho đều đang trong ngưỡng an toàn tuyệt đối.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Danh sách thiết bị cảm biến phần cứng -->
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white h-100">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h5 class="fw-bold mb-0">
+                        <i class="fa-solid fa-server text-primary me-2"></i>Thiết Bị Cảm Biến Phần Cứng
+                    </h5>
+                </div>
+                <div class="p-3">
+                    {% for sensor in sensors %}
+                    <div class="p-3 bg-light rounded-3 mb-2 d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-bold font-monospace text-primary">{{ sensor.sensor_code }}</div>
+                            <small class="text-dark d-block">{{ sensor.name }}</small>
+                            <small class="text-muted"><i class="fa-solid fa-location-dot me-1"></i>{{ sensor.storage_zone.name }}</small>
+                        </div>
+                        <div class="text-end">
+                            <span class="badge bg-success mb-1"><span class="pulse-online me-1"></span>{{ sensor.get_status_display }}</span>
+                            <small class="text-muted d-block" style="font-size: 11px;">{{ sensor.sensor_type }}</small>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================= -->
+<!-- MODAL: IOT TELEMETRY SIMULATOR                          -->
+<!-- ======================================================= -->
+<div class="modal fade" id="simulatorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header bg-warning text-dark border-0 py-3">
+                <h5 class="modal-title fw-bold">
+                    <i class="fa-solid fa-sliders me-2"></i>Bộ Giả Lập Dữ Liệu Cảm Biến IoT Simulator
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="small text-muted mb-3">
+                    Phục vụ demo thực tế cho Hội đồng chấm thi: Giả lập tín hiệu gửi từ vi điều khiển ESP32 và cảm biến DHT22 để kiểm chứng thuật toán kích hoạt cảnh báo Telegram.
+                </p>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Chọn buồng kho thử nghiệm:</label>
+                    <select id="simZoneSelect" class="form-select">
+                        {% for zone in storage_zones %}
+                        <option value="{{ zone.id }}" data-code="{{ zone.sensors.first.sensor_code }}">{{ zone.name }} ({{ zone.target_temperature }}°C)</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Nhiệt độ (°C):</label>
+                        <input type="number" step="0.1" id="simTempInput" class="form-control" value="2.5">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Độ ẩm (%):</label>
+                        <input type="number" step="0.1" id="simHumInput" class="form-control" value="92.0">
+                    </div>
+                </div>
+
+                <!-- Scenario presets -->
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-muted text-uppercase" style="font-size: 11px;">Kịch bản thử nghiệm nhanh:</label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill" onclick="setPreset(2.0, 92.0)">
+                            Bình thường (2°C, 92%)
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill fw-bold" onclick="setPreset(9.5, 88.0)">
+                            🚨 Quá nhiệt A1 (9.5°C)
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-info rounded-pill fw-bold" onclick="setPreset(-2.5, 90.0)">
+                            ❄️ Đông đá (-2.5°C)
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-warning rounded-pill" onclick="setPreset(3.0, 99.0)">
+                            💧 Quá ẩm (99%)
+                        </button>
+                    </div>
+                </div>
+
+                <div id="simFeedback" class="alert small mb-0" style="display: none;"></div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-secondary rounded-3" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" id="btnSendTelemetry" class="btn btn-success fw-bold px-4 rounded-3 shadow-sm">
+                    <i class="fa-solid fa-paper-plane me-1"></i> Phát Tín Hiệu Cảm Biến
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================= -->
+<!-- MODAL: UPDATE THRESHOLD                                 -->
+<!-- ======================================================= -->
+<div class="modal fade" id="thresholdModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header bg-dark text-white border-0 py-3">
+                <h5 class="modal-title fw-bold">
+                    <i class="fa-solid fa-sliders-h text-warning me-2"></i>Cài Đặt Ngưỡng An Toàn Kho
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <h6 class="fw-bold text-success mb-3" id="thModalZoneName">Kho Lạnh</h6>
+                <input type="hidden" id="thZoneId">
+
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Nhiệt độ tối thiểu (°C):</label>
+                        <input type="number" step="0.5" id="thMinTemp" class="form-control">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Nhiệt độ tối đa (°C):</label>
+                        <input type="number" step="0.5" id="thMaxTemp" class="form-control">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Độ ẩm tối thiểu (%):</label>
+                        <input type="number" step="1" id="thMinHum" class="form-control">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Độ ẩm tối đa (%):</label>
+                        <input type="number" step="1" id="thMaxHum" class="form-control">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-secondary rounded-3" data-bs-dismiss="modal">Hủy</button>
+                <button type="button" id="btnSaveThreshold" class="btn btn-primary fw-bold px-4 rounded-3">
+                    <i class="fa-solid fa-save me-1"></i> Lưu Ngưỡng Mới
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================= -->
+<!-- MODAL: FIRMWARE CODE FOR WOKWI                          -->
+<!-- ======================================================= -->
+<div class="modal fade" id="firmwareModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header bg-dark text-white border-0 py-3">
+                <h5 class="modal-title fw-bold">
+                    <i class="fa-solid fa-code text-info me-2"></i>Mã Nguồn Cảm Biến ESP32 + DHT22 (Arduino C++)
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="small text-muted mb-2">Đoạn code này dùng để nạp vào mạch ESP32 thật hoặc chạy mô phỏng trực tuyến trên <strong>Wokwi.com</strong>:</p>
+                <pre class="bg-dark text-light p-3 rounded-3 small font-monospace" style="max-height: 300px; overflow-y: auto;">
+#include &lt;WiFi.h&gt;
+#include &lt;HTTPClient.h&gt;
+#include "DHTesp.h"
+
+const char* ssid = "Wokwi-GUEST";
+const char* password = "";
+const char* serverUrl = "http://YOUR_SERVER_IP:8000/iot/api/telemetry/";
+
+const int DHT_PIN = 15;
+DHTesp dhtSensor;
+
+void setup() {
+  Serial.begin(115200);
+  dhtSensor.setup(DHT_PIN, DHTesp::DHT22);
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("\nWiFi Connected!");
+}
+
+void loop() {
+  TempAndHumidity data = dhtSensor.getTempAndHumidity();
+  if (WiFi.status() == WL_CONNECTED) {
+    HTTPClient http;
+    http.begin(serverUrl);
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("X-IoT-Secret-Key", "fruitfresh-iot-secret-2026");
+
+    String jsonPayload = "{\"sensor_code\":\"ESP32-DHT22-01\",\"temperature\":" 
+                         + String(data.temperature, 2) 
+                         + ",\"humidity\":" + String(data.humidity, 2) + "}";
+
+    int httpCode = http.POST(jsonPayload);
+    Serial.printf("Response Code: %d\n", httpCode);
+    http.end();
+  }
+  delay(10000); // Gửi chu kỳ mỗi 10 giây
+}
+                </pre>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let chartInstance = null;
+let thModal = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    thModal = new bootstrap.Modal(document.getElementById('thresholdModal'));
+
+    initTelemetryChart();
+    loadChartData();
+
+    // Tự động làm mới dữ liệu biểu đồ mỗi 10 giây
+    setInterval(loadChartData, 10000);
+
+    // Xử lý gửi Telemetry từ Simulator
+    document.getElementById('btnSendTelemetry').addEventListener('click', handleSendTelemetry);
+
+    // Xử lý Test Bot Telegram
+    document.getElementById('btnTestTelegram').addEventListener('click', handleTestTelegram);
+
+    // Xử lý Lưu Threshold
+    document.getElementById('btnSaveThreshold').addEventListener('click', handleSaveThreshold);
+});
+
+// Khởi tạo Chart.js
+function initTelemetryChart() {
+    const ctx = document.getElementById('iotTelemetryChart').getContext('2d');
+    chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: 'Nhiệt độ (°C)',
+                    data: [],
+                    borderColor: '#ef4444',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    yAxisID: 'yTemp',
+                    tension: 0.3,
+                    fill: true,
+                    borderWidth: 2,
+                    pointRadius: 4,
+                },
+                {
+                    label: 'Độ ẩm (%)',
+                    data: [],
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.05)',
+                    yAxisID: 'yHum',
+                    tension: 0.3,
+                    fill: false,
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    pointRadius: 3,
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+                mode: 'index',
+                intersect: false,
+            },
+            scales: {
+                yTemp: {
+                    type: 'linear',
+                    display: true,
+                    position: 'left',
+                    title: { display: true, text: 'Nhiệt độ (°C)', color: '#ef4444' },
+                    grid: { color: 'rgba(0,0,0,0.05)' }
+                },
+                yHum: {
+                    type: 'linear',
+                    display: true,
+                    position: 'right',
+                    title: { display: true, text: 'Độ ẩm (%)', color: '#3b82f6' },
+                    grid: { drawOnChartArea: false },
+                    min: 0,
+                    max: 100
+                }
+            }
+        }
+    });
+}
+
+// Tải dữ liệu biểu đồ từ API
+function loadChartData() {
+    const zoneId = document.getElementById('selectChartZone').value;
+    fetch('/iot/api/chart-data/')
+        .then(res => res.json())
+        .then(data => {
+            if (data.success && data.data[zoneId]) {
+                const zData = data.data[zoneId];
+                chartInstance.data.labels = zData.labels;
+                chartInstance.data.datasets[0].data = zData.temperatures;
+                chartInstance.data.datasets[1].data = zData.humidities;
+                chartInstance.update();
+            }
+        })
+        .catch(err => console.error("Chart load error:", err));
+}
+
+// Simulator Helper
+function setPreset(temp, hum) {
+    document.getElementById('simTempInput').value = temp;
+    document.getElementById('simHumInput').value = hum;
+}
+
+function handleSendTelemetry() {
+    const select = document.getElementById('simZoneSelect');
+    const sensorCode = select.options[select.selectedIndex].getAttribute('data-code') || 'ESP32-DHT22-01';
+    const zoneId = select.value;
+    const temp = parseFloat(document.getElementById('simTempInput').value);
+    const hum = parseFloat(document.getElementById('simHumInput').value);
+    const feedback = document.getElementById('simFeedback');
+
+    fetch('/iot/api/telemetry/', {
+        method: 'POST',
+        headers: { 
+            'Content-Type': 'application/json',
+            'X-IoT-Secret-Key': 'fruitfresh-iot-secret-2026'
+        },
+        body: JSON.stringify({
+            sensor_code: sensorCode,
+            temperature: temp,
+            humidity: hum
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        feedback.style.display = 'block';
+        if (data.success) {
+            feedback.className = data.alert_triggered ? 'alert alert-danger small mb-0' : 'alert alert-success small mb-0';
+            feedback.innerHTML = `
+                <i class="fa-solid fa-circle-check me-1"></i> ${data.message}
+                ${data.alert_triggered ? `<strong class="d-block mt-1">🚨 ĐÃ KÍCH HOẠT CẢNH BÁO TELEGRAM: [${data.alert_type}]!</strong>` : ''}
+            `;
+
+            // Cập nhật thẻ đo trên giao diện
+            document.getElementById(`zone-temp-${zoneId}`).innerText = `${temp}°C`;
+            document.getElementById(`zone-hum-${zoneId}`).innerText = `${hum}%`;
+
+            const card = document.getElementById(`card-zone-${zoneId}`);
+            if (data.alert_triggered) {
+                card.className = 'card h-100 border-0 shadow-sm rounded-4 overflow-hidden bg-white status-card-danger';
+            } else {
+                card.className = 'card h-100 border-0 shadow-sm rounded-4 overflow-hidden bg-white status-card-success';
+            }
+
+            loadChartData();
+        } else {
+            feedback.className = 'alert alert-danger small mb-0';
+            feedback.innerText = data.message;
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        alert('Lỗi gửi tín hiệu cảm biến!');
+    });
+}
+
+function handleTestTelegram() {
+    const btn = document.getElementById('btnTestTelegram');
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Đang gửi...';
+    btn.disabled = true;
+
+    fetch('/iot/api/test-telegram/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        btn.innerHTML = '<i class="fa-brands fa-telegram me-1"></i> Test Bot Telegram';
+        btn.disabled = false;
+        alert(data.message + (data.sent ? '\n(Tin nhắn đã được gửi qua Telegram API!)' : '\n(Chế độ mô phỏng / ghi nhật ký AlertLog thành công)'));
+        location.reload();
+    })
+    .catch(err => {
+        btn.innerHTML = '<i class="fa-brands fa-telegram me-1"></i> Test Bot Telegram';
+        btn.disabled = false;
+        console.error(err);
+    });
+}
+
+function openThresholdModal(zoneId, zoneName, minT, maxT, minH, maxH) {
+    document.getElementById('thZoneId').value = zoneId;
+    document.getElementById('thModalZoneName').innerText = zoneName;
+    document.getElementById('thMinTemp').value = minT;
+    document.getElementById('thMaxTemp').value = maxT;
+    document.getElementById('thMinHum').value = minH;
+    document.getElementById('thMaxHum').value = maxH;
+    thModal.show();
+}
+
+function handleSaveThreshold() {
+    const zoneId = document.getElementById('thZoneId').value;
+    const minT = document.getElementById('thMinTemp').value;
+    const maxT = document.getElementById('thMaxTemp').value;
+    const minH = document.getElementById('thMinHum').value;
+    const maxH = document.getElementById('thMaxHum').value;
+
+    fetch('/iot/api/update-threshold/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            zone_id: zoneId,
+            min_temperature: minT,
+            max_temperature: maxT,
+            min_humidity: minH,
+            max_humidity: maxH
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message);
+            document.getElementById(`disp-t-range-${zoneId}`).innerText = `${data.min_temp}°C ~ ${data.max_temp}°C`;
+            document.getElementById(`disp-h-range-${zoneId}`).innerText = `${data.min_hum}% ~ ${data.max_hum}%`;
+            thModal.hide();
+        } else {
+            alert(data.message);
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        alert('Lỗi cập nhật ngưỡng an toàn!');
+    });
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}

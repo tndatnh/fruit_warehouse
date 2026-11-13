@@ -1,0 +1,227 @@
+{% extends 'core/base.html' %}
+{% load humanize %}
+{% load currency_filters %}
+
+{% block title %}Giỏ Hàng Của Bạn - FruitFresh{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-success">Trang chủ</a></li>
+            <li class="breadcrumb-item active">Giỏ hàng của bạn</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex align-items-center mb-4">
+        <h2 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-cart-shopping text-success me-2"></i>Giỏ Hàng Của Bạn</h2>
+        <span class="badge bg-success bg-opacity-10 text-success ms-3 px-3 py-2 rounded-pill fs-6">
+            {{ items|length }} sản phẩm
+        </span>
+    </div>
+
+    {% if items %}
+    <div class="row g-4">
+        <!-- Danh Sách Sản Phẩm -->
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-3">
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead class="table-light small text-uppercase text-muted">
+                            <tr>
+                                <th class="ps-4">Sản phẩm</th>
+                                <th>Đơn giá</th>
+                                <th style="width: 140px;">Số lượng</th>
+                                <th>Thành tiền</th>
+                                <th class="text-end pe-4">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in items %}
+                            <tr id="cart-row-{{ item.fruit.id }}">
+                                <td class="ps-4 py-3">
+                                    <div class="d-flex align-items-center">
+                                        {% if item.fruit.image %}
+                                        <img src="{{ item.fruit.image.url }}" alt="{{ item.fruit.name }}" width="60" height="60" class="rounded-3 object-fit-cover me-3 border">
+                                        {% else %}
+                                        <div class="bg-light rounded-3 d-flex align-items-center justify-content-center me-3 border" style="width: 60px; height: 60px;">
+                                            <i class="fa-solid fa-lemon text-success"></i>
+                                        </div>
+                                        {% endif %}
+                                        <div>
+                                            <h6 class="fw-bold text-dark mb-0">{{ item.fruit.name }}</h6>
+                                            <small class="text-muted">{{ item.fruit.category.name }} • {{ item.fruit.origin|default:"Chính ngạch" }}</small>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="fw-bold text-dark">{{ item.fruit.price|vnd }}</span>
+                                    <small class="text-muted d-block">/ {{ item.fruit.unit }}</small>
+                                </td>
+                                <td>
+                                    <div class="input-group input-group-sm" style="width: 110px;">
+                                        <button class="btn btn-outline-secondary btn-decrease" type="button" onclick="changeQty({{ item.fruit.id }}, -1)">-</button>
+                                        <input type="number" class="form-control text-center qty-input" id="qty-{{ item.fruit.id }}" value="{{ item.quantity }}" min="1" max="{{ item.fruit.stock }}" onchange="setQty({{ item.fruit.id }}, this.value)">
+                                        <button class="btn btn-outline-secondary btn-increase" type="button" onclick="changeQty({{ item.fruit.id }}, 1)">+</button>
+                                    </div>
+                                    <small class="text-muted" style="font-size: 11px;">Còn: {{ item.fruit.stock }} {{ item.fruit.unit }}</small>
+                                </td>
+                                <td>
+                                    <span class="fw-bold text-danger fs-6" id="subtotal-{{ item.fruit.id }}">{{ item.subtotal|vnd }}</span>
+                                </td>
+                                <td class="text-end pe-4">
+                                    <form method="POST" action="{% url 'cart_remove' item.fruit.id %}" style="display: inline;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-danger border-0 rounded-circle p-2" title="Xóa khỏi giỏ">
+                                            <i class="fa-solid fa-trash-can"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-3">
+                <a href="/" class="btn btn-outline-secondary rounded-3 px-3">
+                    <i class="fa-solid fa-arrow-left me-1"></i> Tiếp tục chọn quả tươi
+                </a>
+            </div>
+        </div>
+
+        <!-- Tóm Tắt Đơn Hàng -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-4 sticky-top" style="top: 90px;">
+                <h5 class="fw-bold text-dark border-bottom pb-3 mb-3">Tóm Tắt Đơn Hàng</h5>
+
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-muted">Tạm tính:</span>
+                    <strong id="cartSubtotal" class="text-dark">{{ total_amount|vnd }}</strong>
+                </div>
+
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-muted">Phí giao hàng:</span>
+                    <span class="text-success fw-semibold"><i class="fa-solid fa-bolt me-1"></i>Miễn phí giao hỏa tốc</span>
+                </div>
+
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="text-muted">Bảo quản lạnh:</span>
+                    <span class="badge bg-success-subtle text-success">Thùng xốp giữ nhiệt đạt chuẩn</span>
+                </div>
+
+                <hr class="my-3">
+
+                <div class="d-flex justify-content-between align-items-baseline mb-4">
+                    <span class="fs-5 fw-bold text-dark">Tổng thanh toán:</span>
+                    <span id="cartTotal" class="fs-4 fw-bold text-danger">{{ total_amount|vnd }}</span>
+                </div>
+
+                <a href="{% url 'checkout' %}" class="btn btn-success w-100 py-3 fw-bold rounded-3 shadow-sm text-uppercase fs-6">
+                    <i class="fa-solid fa-credit-card me-2"></i> Tiến Hành Đặt Hàng & Thanh Toán
+                </a>
+
+                <div class="mt-4 pt-3 border-top small text-muted">
+                    <div class="d-flex align-items-center mb-2">
+                        <i class="fa-solid fa-shield-check text-success fs-5 me-2"></i>
+                        <span>Thanh toán bảo mật qua Cổng <strong>VNPAY</strong> hoặc <strong>VietQR</strong></span>
+                    </div>
+                    <div class="d-flex align-items-center">
+                        <i class="fa-solid fa-truck-fast text-success fs-5 me-2"></i>
+                        <span>Giao nhanh trong 2h tại TP.HCM & Hà Nội</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <!-- Giỏ Hàng Trống -->
+    <div class="card border-0 shadow-sm rounded-4 bg-white p-5 text-center my-4">
+        <div class="bg-success bg-opacity-10 text-success rounded-circle d-inline-flex p-4 mx-auto mb-3">
+            <i class="fa-solid fa-basket-shopping fa-3x"></i>
+        </div>
+        <h4 class="fw-bold text-dark">Giỏ hàng của bạn đang trống!</h4>
+        <p class="text-muted small">Hãy dạo quanh cửa hàng và chọn những loại trái cây tươi ngon, giàu dinh dưỡng được bảo quản bằng công nghệ kho lạnh thông minh của chúng tôi.</p>
+        <div class="mt-2">
+            <a href="/" class="btn btn-success fw-bold px-4 py-2 rounded-3 shadow-sm">
+                <i class="fa-solid fa-apple-whole me-1"></i> Khám phá sản phẩm ngay
+            </a>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function changeQty(fruitId, delta) {
+    const input = document.getElementById(`qty-${fruitId}`);
+    let newQty = parseInt(input.value) + delta;
+    if (newQty < 1) newQty = 1;
+    const maxQty = parseInt(input.getAttribute('max')) || 999;
+    if (newQty > maxQty) {
+        alert(`Số lượng tồn kho chỉ còn ${maxQty}!`);
+        newQty = maxQty;
+    }
+    input.value = newQty;
+    updateCartItemOnServer(fruitId, newQty);
+}
+
+function setQty(fruitId, val) {
+    let qty = parseInt(val);
+    if (!qty || qty < 1) qty = 1;
+    updateCartItemOnServer(fruitId, qty);
+}
+
+function updateCartItemOnServer(fruitId, quantity) {
+    fetch('/cart/update/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            fruit_id: fruitId,
+            quantity: quantity
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            // Cập nhật Subtotal dòng
+            document.getElementById(`subtotal-${fruitId}`).innerText = formatVND(data.subtotal);
+            // Cập nhật Tổng tiền
+            document.getElementById('cartSubtotal').innerText = formatVND(data.total_amount);
+            document.getElementById('cartTotal').innerText = formatVND(data.total_amount);
+            // Cập nhật badge trên navbar
+            const badge = document.getElementById('navCartBadge');
+            if (badge) badge.innerText = data.cart_count;
+        } else {
+            alert(data.message || 'Lỗi cập nhật giỏ hàng.');
+        }
+    })
+    .catch(err => console.error(err));
+}
+
+function formatVND(num) {
+    return Math.round(num).toLocaleString('vi-VN') + ' đ';
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}

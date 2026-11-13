@@ -1,0 +1,511 @@
+{% extends 'core/base.html' %}
+{% load humanize %}
+{% load currency_filters %}
+
+{% block title %}FruitFresh - Cửa Hàng Trái Cây Tươi & Nhập Khẩu Cao Cấp{% endblock %}
+
+{% block extra_css %}
+<style>
+    .product-card {
+        transition: transform 0.25s ease, box-shadow 0.25s ease;
+        border: 1px solid rgba(0,0,0,0.06);
+    }
+    .product-card:hover {
+        transform: translateY(-6px);
+        box-shadow: 0 12px 28px rgba(0,0,0,0.12) !important;
+    }
+    .product-img-wrapper {
+        height: 230px;
+        background-color: #f1f5f9;
+        position: relative;
+        overflow: hidden;
+    }
+    .product-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.4s ease;
+    }
+    .product-card:hover .product-img {
+        transform: scale(1.06);
+    }
+    .badge-blur {
+        backdrop-filter: blur(6px);
+        background-color: rgba(20, 20, 20, 0.75) !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Hero Banner -->
+<section class="py-5" style="background: linear-gradient(135deg, #1b5e20 0%, #2e7d32 60%, #43a047 100%); color: white;">
+    <div class="container py-4">
+        <div class="row align-items-center g-5">
+            <div class="col-lg-7">
+                <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold mb-3 shadow-sm">
+                    <i class="fa-solid fa-star me-1"></i> 100% Tươi Mới Môi Trường Kho Lạnh
+                </span>
+                <h1 class="display-4 fw-bold mb-3">Trái Cây Tươi Ngon & Dinh Dưỡng Cho Gia Đình</h1>
+                <p class="lead mb-4 opacity-90">
+                    Phân phối các dòng trái cây nhập khẩu cao cấp và đặc sản nông nghiệp ba miền. Giữ trọn độ tươi giòn, vitamin tự nhiên nhờ quy trình kiểm soát nhiệt ẩm thông minh.
+                </p>
+                <div class="d-flex flex-wrap gap-3">
+                    <a href="#products" class="btn btn-warning btn-lg fw-bold px-4 py-2 text-dark shadow-sm">
+                        <i class="fa-solid fa-basket-shopping me-2"></i>Mua sắm ngay
+                    </a>
+                    <a href="#about" class="btn btn-outline-light btn-lg px-4 py-2">
+                        <i class="fa-solid fa-circle-check me-2"></i>Tiêu chuẩn bảo quản
+                    </a>
+                </div>
+            </div>
+            <div class="col-lg-5 d-none d-lg-block text-center">
+                <img src="https://images.unsplash.com/photo-1610832958506-aa56368176cf?q=80&w=600" alt="Fruit Basket" class="img-fluid rounded-4 shadow-lg" style="max-height: 380px; object-fit: cover;">
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Main Store Section -->
+<div class="container my-5" id="products">
+
+    <!-- Categories Filter & Search -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/" class="btn {% if not selected_category %}btn-success{% else %}btn-outline-secondary{% endif %} rounded-pill px-4 fw-semibold">
+                Tất cả sản phẩm
+            </a>
+            {% for cat in categories %}
+            <a href="/?category={{ cat.slug }}" class="btn {% if selected_category == cat.slug %}btn-success{% else %}btn-outline-secondary{% endif %} rounded-pill px-3 fw-semibold">
+                {{ cat.name }}
+            </a>
+            {% endfor %}
+        </div>
+        <form class="d-flex" method="GET" action="/">
+            {% if selected_category %}
+                <input type="hidden" name="category" value="{{ selected_category }}">
+            {% endif %}
+            <div class="input-group">
+                <input type="text" name="q" class="form-control" placeholder="Tìm tên trái cây..." value="{{ search_query }}">
+                <button class="btn btn-success" type="submit"><i class="fa-solid fa-magnifying-glass"></i></button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Products Grid -->
+    <div class="row g-4">
+        {% for fruit in fruits %}
+        <div class="col-lg-4 col-md-6">
+            <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden position-relative product-card bg-white">
+                
+                <!-- Product Image Banner -->
+                <div class="product-img-wrapper">
+                    {% if fruit.image %}
+                        <img src="{{ fruit.image.url }}" alt="{{ fruit.name }}" class="product-img" loading="lazy">
+                    {% else %}
+                        <div class="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-muted">
+                            <i class="fa-solid fa-lemon fa-3x mb-2 text-success opacity-50"></i>
+                            <span class="small">Chưa có ảnh</span>
+                        </div>
+                    {% endif %}
+
+                    <!-- Floating Category Badge -->
+                    <span class="position-absolute top-0 end-0 m-3 badge badge-blur py-2 px-3 rounded-pill small shadow-sm">
+                        {{ fruit.category.name }}
+                    </span>
+
+                    <!-- Fresh Preservation Badge -->
+                    <span class="position-absolute bottom-0 start-0 m-3 badge bg-success py-1 px-2 rounded-pill small shadow-sm" style="font-size: 0.75rem;">
+                        <i class="fa-solid fa-snowflake me-1"></i>Kho lạnh giữ tươi
+                    </span>
+                </div>
+                
+                <div class="card-body p-4 d-flex flex-column">
+                    <h5 class="fw-bold text-dark mb-1">{{ fruit.name }}</h5>
+                    <div class="small text-muted mb-2">
+                        <i class="fa-solid fa-earth-americas me-1 text-success"></i>{{ fruit.origin|default:"Việt Nam" }}
+                    </div>
+
+                    <div class="d-flex align-items-baseline gap-2 my-2">
+                        <h4 class="text-danger fw-bold mb-0">{{ fruit.price|vnd }}</h4>
+                        <span class="text-muted small">/ {{ fruit.unit }}</span>
+                    </div>
+
+                    <div class="mb-3">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                            <i class="fa-solid fa-box-archive me-1"></i>Còn hàng: {{ fruit.stock }} {{ fruit.unit }}
+                        </span>
+                    </div>
+
+                    <p class="text-secondary small mb-3 flex-grow-1">
+                        {{ fruit.description|truncatewords:20 }}
+                    </p>
+
+                    {% if fruit.nutrition_info %}
+                    <div class="p-3 bg-light rounded-3 mb-3 border-start border-success border-3">
+                        <small class="text-success fw-bold d-block mb-1"><i class="fa-solid fa-heart-pulse me-1"></i>Giá trị dinh dưỡng:</small>
+                        <p class="small text-muted mb-0" style="font-size: 0.85rem;">{{ fruit.nutrition_info|truncatewords:18 }}</p>
+                    </div>
+                    {% endif %}
+
+                    <div class="mb-3">
+                        <button type="button" class="btn btn-sm btn-outline-info w-100 rounded-pill py-1 text-dark fw-semibold" onclick="showPreservationModal({{ fruit.id }}, '{{ fruit.name|escapejs }}')">
+                            <i class="fa-solid fa-snowflake text-info me-1"></i> Kiểm chứng Chuỗi lạnh IoT
+                        </button>
+                    </div>
+
+                    <div class="d-flex gap-2 mt-auto">
+                        <button class="btn btn-outline-success flex-grow-1 fw-semibold py-2 rounded-3" onclick="addToCart({{ fruit.id }}, this)">
+                            <i class="fa-solid fa-cart-plus me-1"></i> Thêm vào giỏ
+                        </button>
+                        <button class="btn btn-success px-3 fw-semibold py-2 rounded-3" onclick="buyNow({{ fruit.id }})">
+                            Mua ngay
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-12 text-center py-5">
+            <i class="fa-solid fa-lemon fa-3x text-muted mb-3"></i>
+            <h5 class="text-muted">Không tìm thấy sản phẩm nào phù hợp.</h5>
+            <a href="/" class="btn btn-outline-success mt-2">Xem tất cả sản phẩm</a>
+        </div>
+        {% endfor %}
+    </div>
+
+</div>
+
+<!-- About Quality Standards -->
+<section class="py-5 bg-white border-top border-bottom" id="about">
+    <div class="container py-3">
+        <div class="text-center mb-5">
+            <span class="badge bg-success-subtle text-success px-3 py-2 rounded-pill fw-bold">TIÊU CHUẨN CHẤT LƯỢNG</span>
+            <h2 class="fw-bold mt-2">Công Nghệ Giữ Lạnh Tươi Ngon Chuẩn Quốc Tế</h2>
+            <p class="text-muted mx-auto" style="max-width: 650px;">
+                Mỗi kiện trái cây tại FruitFresh đều được kiểm soát nhiệt độ và độ ẩm 24/7 từ khi nhập kho đến lúc giao tận tay người tiêu dùng.
+            </p>
+        </div>
+
+        <div class="row g-4 text-center">
+            <div class="col-md-4">
+                <div class="p-4 rounded-4 bg-light h-100">
+                    <div class="bg-success text-white rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
+                        <i class="fa-solid fa-snowflake fs-4"></i>
+                    </div>
+                    <h5 class="fw-bold">Kho Lạnh Phân Tầng</h5>
+                    <p class="text-secondary small mb-0">Hệ thống buồng lạnh riêng biệt cho từng nhóm quả: ôn đới (0-4°C), nhiệt đới (12-15°C) giúp duy trì hương vị tự nhiên nhất.</p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-4 rounded-4 bg-light h-100">
+                    <div class="bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
+                        <i class="fa-solid fa-qrcode fs-4"></i>
+                    </div>
+                    <h5 class="fw-bold">Truy Xuất Nguồn Gốc QR</h5>
+                    <p class="text-secondary small mb-0">Mỗi lô hàng đều có mã QR định danh kèm ngày thu hoạch, nhà cung cấp và hạn dùng theo nguyên tắc cận hạn (FEFO).</p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-4 rounded-4 bg-light h-100">
+                    <div class="bg-warning text-white rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
+                        <i class="fa-solid fa-truck-fast fs-4"></i>
+                    </div>
+                    <h5 class="fw-bold">Giao Hàng Thùng Lạnh</h5>
+                    <p class="text-secondary small mb-0">Đóng gói chuyên dụng giữ mát trong suốt quá trình vận chuyển, đảm bảo quả đến tay khách hàng luôn tươi ngon ráo nước.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+<!-- Modal Kiểm Chứng Bảo Quản IoT Chuỗi Lạnh -->
+<div class="modal fade" id="preservationModal" tabindex="-1" aria-labelledby="preservationModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header bg-light border-0 py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="p-2 bg-info-subtle text-info rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="fa-solid fa-snowflake fs-5"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="preservationModalLabel">Nhật Ký Chuỗi Lạnh IoT</h5>
+                        <small class="text-muted" id="preservationFruitName">Kiểm chứng điều kiện bảo quản thực tế</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4" id="preservationModalBody">
+                <div class="text-center py-5" id="preservationLoading">
+                    <div class="spinner-border text-primary" role="status"></div>
+                    <p class="text-muted mt-2 mb-0">Đang truy xuất dữ liệu cảm biến thời gian thực...</p>
+                </div>
+                <div id="preservationContent" style="display: none;">
+                    <!-- Thông tin lô hàng & buồng bảo quản -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <div class="p-3 bg-light rounded-3 h-100 border">
+                                <h6 class="fw-bold text-secondary mb-2"><i class="fa-solid fa-box-archive me-2 text-primary"></i>Thông tin Lô hàng</h6>
+                                <div class="small">
+                                    <div class="d-flex justify-content-between py-1 border-bottom">
+                                        <span class="text-muted">Mã lô hiện hành:</span>
+                                        <span class="fw-bold" id="presBatchCode">--</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between py-1 border-bottom">
+                                        <span class="text-muted">Nhà cung cấp:</span>
+                                        <span class="fw-semibold" id="presSupplier">--</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between py-1 border-bottom">
+                                        <span class="text-muted">Ngày nhập kho:</span>
+                                        <span id="presImportDate">--</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between py-1">
+                                        <span class="text-muted">Hạn sử dụng (FEFO):</span>
+                                        <span class="text-danger fw-semibold" id="presExpiryDate">--</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="p-3 bg-light rounded-3 h-100 border">
+                                <h6 class="fw-bold text-secondary mb-2"><i class="fa-solid fa-warehouse me-2 text-success"></i>Buồng lạnh & Trạng thái</h6>
+                                <div class="small">
+                                    <div class="d-flex justify-content-between py-1 border-bottom">
+                                        <span class="text-muted">Khu vực lưu trữ:</span>
+                                        <span class="fw-bold text-success" id="presZoneName">--</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between py-1 border-bottom">
+                                        <span class="text-muted">Chuẩn nhiệt độ:</span>
+                                        <span id="presStandardTemp">--</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between py-1 border-bottom">
+                                        <span class="text-muted">Chuẩn độ ẩm:</span>
+                                        <span id="presStandardHumidity">--</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between py-1 align-items-center">
+                                        <span class="text-muted">Đánh giá chuỗi lạnh:</span>
+                                        <span id="presChainBadge">--</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chỉ số đo đạc trung bình -->
+                    <div class="row g-3 mb-4 text-center">
+                        <div class="col-6">
+                            <div class="p-3 rounded-3 border border-danger-subtle bg-danger-subtle bg-opacity-10">
+                                <span class="small text-muted d-block mb-1">Nhiệt độ đo trung bình</span>
+                                <h3 class="fw-bold text-danger mb-0" id="presAvgTemp">--</h3>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-3 rounded-3 border border-primary-subtle bg-primary-subtle bg-opacity-10">
+                                <span class="small text-muted d-block mb-1">Độ ẩm đo trung bình</span>
+                                <h3 class="fw-bold text-primary mb-0" id="presAvgHumidity">--</h3>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bảng dữ liệu quan trắc gần nhất -->
+                    <h6 class="fw-bold text-secondary mb-2"><i class="fa-solid fa-clock-rotate-left me-2 text-info"></i>5 Bản ghi giám sát IoT gần nhất</h6>
+                    <div class="table-responsive border rounded-3">
+                        <table class="table table-sm table-striped align-middle mb-0 text-center" style="font-size: 0.85rem;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Thời điểm ghi</th>
+                                    <th>Nhiệt độ (°C)</th>
+                                    <th>Độ ẩm (%)</th>
+                                    <th>Trạng thái</th>
+                                </tr>
+                            </thead>
+                            <tbody id="presReadingsBody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="preservationEmpty" style="display: none;" class="text-center py-4 text-muted">
+                    <i class="fa-solid fa-triangle-exclamation text-warning fs-1 mb-2"></i>
+                    <p class="mb-0" id="presEmptyMessage">Chưa có dữ liệu cảm biến cho sản phẩm này.</p>
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-light py-2">
+                <button type="button" class="btn btn-secondary btn-sm px-3 rounded-pill" data-bs-dismiss="modal">Đóng</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function showPreservationModal(fruitId, fruitName) {
+    const modalEl = document.getElementById('preservationModal');
+    const modal = new bootstrap.Modal(modalEl);
+    modal.show();
+
+    document.getElementById('preservationFruitName').innerText = fruitName ? `Sản phẩm: ${fruitName}` : 'Kiểm chứng điều kiện bảo quản thực tế';
+    document.getElementById('preservationLoading').style.display = 'block';
+    document.getElementById('preservationContent').style.display = 'none';
+    document.getElementById('preservationEmpty').style.display = 'none';
+
+    fetch(`/api/fruit/${fruitId}/preservation-history/`)
+        .then(res => res.json())
+        .then(data => {
+            document.getElementById('preservationLoading').style.display = 'none';
+            if (!data.success) {
+                document.getElementById('presEmptyMessage').innerText = data.message || 'Không thể lấy dữ liệu bảo quản';
+                document.getElementById('preservationEmpty').style.display = 'block';
+                return;
+            }
+
+            document.getElementById('presBatchCode').innerText = data.batch.batch_code;
+            document.getElementById('presSupplier').innerText = data.batch.supplier || 'Chính hãng';
+            document.getElementById('presImportDate').innerText = data.batch.import_date || 'N/A';
+            document.getElementById('presExpiryDate').innerText = data.batch.expiry_date || 'N/A';
+
+            document.getElementById('presZoneName').innerText = data.storage_zone.name;
+            document.getElementById('presStandardTemp').innerText = `${data.storage_zone.temp_min}°C - ${data.storage_zone.temp_max}°C`;
+            document.getElementById('presStandardHumidity').innerText = `${data.storage_zone.humidity_min}% - ${data.storage_zone.humidity_max}%`;
+
+            const chainBadge = document.getElementById('presChainBadge');
+            if (data.cold_chain_status.status === 'optimal') {
+                chainBadge.innerHTML = `<span class="badge bg-success"><i class="fa-solid fa-check me-1"></i>${data.cold_chain_status.label}</span>`;
+            } else {
+                chainBadge.innerHTML = `<span class="badge bg-warning text-dark"><i class="fa-solid fa-triangle-exclamation me-1"></i>${data.cold_chain_status.label}</span>`;
+            }
+
+            document.getElementById('presAvgTemp').innerText = `${data.preservation_stats.avg_temperature}°C`;
+            document.getElementById('presAvgHumidity').innerText = `${data.preservation_stats.avg_humidity}%`;
+
+            const readingsBody = document.getElementById('presReadingsBody');
+            readingsBody.innerHTML = '';
+            if (data.recent_readings && data.recent_readings.length > 0) {
+                data.recent_readings.forEach(r => {
+                    const statusBadge = r.is_alert ? '<span class="badge bg-danger">Vượt ngưỡng</span>' : '<span class="badge bg-success">Đạt chuẩn</span>';
+                    readingsBody.innerHTML += `
+                        <tr>
+                            <td>${r.timestamp}</td>
+                            <td class="fw-bold">${r.temperature}°C</td>
+                            <td class="fw-bold">${r.humidity}%</td>
+                            <td>${statusBadge}</td>
+                        </tr>
+                    `;
+                });
+            } else {
+                readingsBody.innerHTML = '<tr><td colspan="4" class="text-muted">Chưa có bản ghi đo nào gần đây.</td></tr>';
+            }
+
+            document.getElementById('preservationContent').style.display = 'block';
+        })
+        .catch(err => {
+            console.error(err);
+            document.getElementById('preservationLoading').style.display = 'none';
+            document.getElementById('presEmptyMessage').innerText = 'Lỗi kết nối máy chủ khi lấy dữ liệu IoT.';
+            document.getElementById('preservationEmpty').style.display = 'block';
+        });
+}
+
+function addToCart(fruitId, btn) {
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    btn.disabled = true;
+
+    fetch('/cart/add/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({ fruit_id: fruitId, quantity: 1 })
+    })
+    .then(res => res.json())
+    .then(data => {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+        if (data.success) {
+            const badge = document.getElementById('navCartBadge');
+            if (badge) badge.innerText = data.cart_count;
+            showToast(data.message);
+        } else {
+            alert(data.message);
+        }
+    })
+    .catch(err => {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+        console.error(err);
+    });
+}
+
+function buyNow(fruitId) {
+    fetch('/cart/add/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({ fruit_id: fruitId, quantity: 1 })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            window.location.href = '/checkout/';
+        } else {
+            alert(data.message);
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        window.location.href = '/cart/';
+    });
+}
+
+function showToast(msg) {
+    let toast = document.getElementById('floatingCartToast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'floatingCartToast';
+        toast.className = 'position-fixed bottom-0 end-0 p-3';
+        toast.style.zIndex = '9999';
+        toast.innerHTML = `
+            <div class="toast align-items-center text-white bg-success border-0 shadow-lg show" role="alert">
+                <div class="d-flex">
+                    <div class="toast-body fs-6 fw-semibold">
+                        <i class="fa-solid fa-circle-check me-2"></i><span id="toastMsg"></span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(toast);
+    }
+    document.getElementById('toastMsg').innerText = msg;
+    setTimeout(() => {
+        if (toast) toast.remove();
+    }, 3500);
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const params = new URLSearchParams(window.location.search);
+    const presFruitId = params.get('show_preservation');
+    if (presFruitId) {
+        showPreservationModal(presFruitId, 'Sản phẩm đã chọn');
+    }
+});
+</script>
+{% endblock %}
+

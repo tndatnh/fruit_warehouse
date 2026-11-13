@@ -1,0 +1,516 @@
+{% extends 'core/base.html' %}
+
+{% block title %}Quét Mã QR & Xuất Nhập Kho FEFO - FruitFresh{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Breadcrumb & Back -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1">
+                    <li class="breadcrumb-item"><a href="{% url 'warehouse_dashboard' %}" class="text-decoration-none text-success">Khu Vực Thủ Kho</a></li>
+                    <li class="breadcrumb-item active">Quét Mã QR Camera</li>
+                </ol>
+            </nav>
+            <h2 class="fw-bold mb-0"><i class="fa-solid fa-qrcode text-success me-2"></i>Quản Lý Xuất/Nhập Kho Bằng Mã QR</h2>
+        </div>
+        <a href="{% url 'warehouse_dashboard' %}" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="fa-solid fa-arrow-left me-1"></i> Quay lại Kho
+        </a>
+    </div>
+
+    <!-- Main Scanner Row -->
+    <div class="row g-4">
+        <!-- Col Trái: Khung Quét Camera & Nhập thủ công -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-3 p-md-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0"><i class="fa-solid fa-camera text-primary me-2"></i>Camera Quét Mã QR</h5>
+                    <span id="scanStatusBadge" class="badge bg-secondary">Sẵn sàng</span>
+                </div>
+
+                <!-- Viewport Camera -->
+                <div id="qr-reader" class="rounded-3 overflow-hidden border bg-light text-center" style="min-height: 280px; position: relative;">
+                    <div id="cameraPlaceholder" class="p-5 d-flex flex-column align-items-center justify-content-center" style="height: 280px;">
+                        <i class="fa-solid fa-camera-retro fa-3x text-muted mb-3"></i>
+                        <p class="text-muted small mb-0">Bấm nút "Bật Camera" bên dưới để quét tem nhãn QR bằng điện thoại hoặc webcam.</p>
+                    </div>
+                </div>
+
+                <!-- Scanner Controls -->
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button id="btnStartScan" class="btn btn-success fw-semibold flex-fill py-2 rounded-3">
+                        <i class="fa-solid fa-play me-1"></i> Bật Camera Quét
+                    </button>
+                    <button id="btnStopScan" class="btn btn-outline-danger fw-semibold py-2 rounded-3" style="display: none;">
+                        <i class="fa-solid fa-stop me-1"></i> Tắt Camera
+                    </button>
+                </div>
+
+                <hr class="my-4">
+
+                <!-- Manual Code Input Fallback -->
+                <div>
+                    <label class="form-label fw-bold small text-muted text-uppercase mb-1">
+                        <i class="fa-solid fa-keyboard me-1"></i> Nhập thủ công (Khi không có Camera)
+                    </label>
+                    <div class="input-group">
+                        <input type="text" id="manualCodeInput" class="form-control" placeholder="Nhập mã lô (vd: BATCH-BUOI-001)...">
+                        <button id="btnLookupManual" class="btn btn-primary px-3">
+                            <i class="fa-solid fa-magnifying-glass me-1"></i> Tra cứu
+                        </button>
+                    </div>
+                    <div class="form-text small">Ví dụ các lô mẫu: <code>BATCH-BUOI-001</code>, <code>BATCH-BUOI-002</code>, <code>BATCH-ENVY-001</code>.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Col Phải: Chi Tiết Lô Hàng & Thao Tác Nghiệp Vụ -->
+        <div class="col-lg-6">
+            <!-- Empty state when no batch scanned -->
+            <div id="emptyBatchState" class="card border-0 shadow-sm rounded-4 bg-white p-5 text-center h-100 d-flex flex-column justify-content-center align-items-center">
+                <div class="bg-success bg-opacity-10 text-success rounded-circle p-4 mb-3">
+                    <i class="fa-solid fa-barcode fa-3x"></i>
+                </div>
+                <h5 class="fw-bold text-dark">Chưa quét mã lô hàng</h5>
+                <p class="text-muted small mb-0">Vui lòng quét tem QR trên thùng quả hoặc nhập mã lô vào ô bên trái để hiển thị thông tin và thực hiện kiểm tra FEFO.</p>
+            </div>
+
+            <!-- Batch Details Container (Hidden initially) -->
+            <div id="batchDetailsCard" class="card border-0 shadow-sm rounded-4 bg-white p-4" style="display: none;">
+                <!-- Batch Header -->
+                <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+                    <div>
+                        <span id="badgeBatchStatus" class="badge bg-success mb-2">Đang trong kho</span>
+                        <h4 id="dispFruitName" class="fw-bold text-dark mb-0">Tên Trái Cây</h4>
+                        <span id="dispBatchCode" class="badge bg-light text-dark font-monospace border mt-1">BATCH-XXX</span>
+                    </div>
+                    <img id="dispQrImage" src="" alt="QR" width="80" height="80" class="rounded border p-1 bg-white">
+                </div>
+
+                <!-- Batch Specs Grid -->
+                <div class="row g-2 mb-3 small">
+                    <div class="col-6">
+                        <div class="p-2 bg-light rounded-3">
+                            <span class="text-muted d-block">Buồng bảo quản:</span>
+                            <strong id="dispZoneName" class="text-dark">Kho Lạnh A1</strong>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 bg-light rounded-3">
+                            <span class="text-muted d-block">Tồn kho lô:</span>
+                            <strong id="dispCurrentQty" class="text-success fs-6">0</strong> <span id="dispUnit1">kg</span>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 bg-light rounded-3">
+                            <span class="text-muted d-block">Hạn dùng (FEFO):</span>
+                            <strong id="dispExpiryDate" class="text-danger fs-6">dd/mm/yyyy</strong>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 bg-light rounded-3">
+                            <span class="text-muted d-block">Nhà cung cấp:</span>
+                            <strong id="dispSupplier" class="text-dark">-</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Operational Tabs: Inbound / Outbound -->
+                <ul class="nav nav-pills nav-fill mb-3 bg-light p-1 rounded-3" id="operationTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold py-2 rounded-3 text-success" id="tab-inbound" data-bs-toggle="pill" data-bs-target="#pane-inbound" type="button" role="tab">
+                            <i class="fa-solid fa-arrow-down-to-bracket me-1"></i> Nhập Kho (Inbound)
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold py-2 rounded-3 text-danger" id="tab-outbound" data-bs-toggle="pill" data-bs-target="#pane-outbound" type="button" role="tab">
+                            <i class="fa-solid fa-arrow-up-from-bracket me-1"></i> Xuất Kho FEFO (Outbound)
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content" id="operationTabContent">
+                    <!-- Tab Nhập Kho -->
+                    <div class="tab-pane fade show active" id="pane-inbound" role="tabpanel">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Chọn buồng bảo quản xếp vào:</label>
+                            <select id="selectInboundZone" class="form-select">
+                                {% for zone in storage_zones %}
+                                <option value="{{ zone.id }}">{{ zone.name }} ({{ zone.target_temperature }}°C, {{ zone.target_humidity }}%)</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Số lượng thực nhập:</label>
+                            <div class="input-group">
+                                <input type="number" id="inputInboundQty" class="form-control" value="100" min="1">
+                                <span class="input-group-text dispUnitText">kg</span>
+                            </div>
+                        </div>
+                        <button id="btnConfirmInbound" class="btn btn-success w-100 py-2 fw-bold rounded-3 shadow-sm">
+                            <i class="fa-solid fa-check-circle me-1"></i> Xác Nhận Nhập Kho Lô Hàng
+                        </button>
+                    </div>
+
+                    <!-- Tab Xuất Kho FEFO -->
+                    <div class="tab-pane fade" id="pane-outbound" role="tabpanel">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Số lượng xuất kho:</label>
+                            <div class="input-group">
+                                <input type="number" id="inputOutboundQty" class="form-control" value="10" min="1">
+                                <span class="input-group-text dispUnitText">kg</span>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Lý do xuất hàng:</label>
+                            <select id="selectOutboundReason" class="form-select">
+                                <option value="Xuất giao cho đơn đặt hàng">Xuất giao cho đơn đặt hàng</option>
+                                <option value="Xuất bán lẻ tại cửa hàng">Xuất bán lẻ tại cửa hàng</option>
+                                <option value="Chuyển buồng bảo quản khác">Chuyển buồng bảo quản khác</option>
+                                <option value="Xuất loại bỏ / hủy hư hỏng">Xuất loại bỏ / hủy hư hỏng</option>
+                            </select>
+                        </div>
+                        <button id="btnTriggerFefoCheck" class="btn btn-danger w-100 py-2 fw-bold rounded-3 shadow-sm">
+                            <i class="fa-solid fa-shield-halved me-1"></i> Kiểm Tra FEFO & Xuất Kho
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- FEFO WARNING MODAL -->
+<div class="modal fade" id="fefoWarningModal" tabindex="-1" aria-labelledby="fefoModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header bg-danger text-white border-0 py-3">
+                <h5 class="modal-title fw-bold" id="fefoModalLabel">
+                    <i class="fa-solid fa-triangle-exclamation me-2"></i>CẢNH BÁO VI PHẠM NGUYÊN TẮC FEFO!
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="text-danger fw-bold mb-2" id="fefoWarningSummary">
+                    Có lô hàng cùng loại có hạn dùng sớm hơn đang tồn kho!
+                </p>
+                <p class="small text-muted mb-3">
+                    Theo nguyên tắc bảo quản nông sản <strong>FEFO (First Expired, First Out)</strong>, lô hàng có hạn sử dụng cận nhất phải được ưu tiên xuất kho trước để tránh hư hỏng, lãng phí.
+                </p>
+
+                <div class="card bg-light border-0 rounded-3 p-3 mb-3">
+                    <div class="fw-bold small text-dark mb-2 text-uppercase">Danh sách lô cận hạn cần ưu tiên xuất:</div>
+                    <ul id="earlierBatchesList" class="list-group list-group-flush bg-transparent small">
+                        <!-- Filled by JS -->
+                    </ul>
+                </div>
+
+                <div class="alert alert-warning small mb-0 py-2">
+                    <i class="fa-solid fa-circle-info me-1"></i> Nếu bạn có lý do đặc biệt (ví dụ: khách đặt đích danh lô này), bạn có thể chọn <strong>"Vẫn tiếp tục xuất"</strong>. Hệ thống sẽ ghi nhận vào nhật ký kiểm toán.
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-secondary rounded-3 px-3" data-bs-dismiss="modal">
+                    <i class="fa-solid fa-xmark me-1"></i> Hủy & Chọn lô cận hạn
+                </button>
+                <button type="button" id="btnForceOutbound" class="btn btn-danger rounded-3 px-3 fw-bold">
+                    <i class="fa-solid fa-arrow-up-from-bracket me-1"></i> Vẫn xuất lô này (Ghi đè FEFO)
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- HTML5 QR Code Scanner Library from CDN -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+<script>
+let html5QrCode = null;
+let currentBatch = null;
+let fefoModal = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    fefoModal = new bootstrap.Modal(document.getElementById('fefoWarningModal'));
+
+    // Bật camera
+    document.getElementById('btnStartScan').addEventListener('click', startScanner);
+    // Tắt camera
+    document.getElementById('btnStopScan').addEventListener('click', stopScanner);
+
+    // Tra cứu thủ công
+    document.getElementById('btnLookupManual').addEventListener('click', function() {
+        const code = document.getElementById('manualCodeInput').value.trim();
+        if (code) {
+            lookupBatch(code);
+        } else {
+            alert('Vui lòng nhập mã lô hàng!');
+        }
+    });
+
+    // Enter trong input thủ công
+    document.getElementById('manualCodeInput').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            document.getElementById('btnLookupManual').click();
+        }
+    });
+
+    // Xác nhận Nhập Kho
+    document.getElementById('btnConfirmInbound').addEventListener('click', handleInbound);
+
+    // Kiểm tra FEFO & Xuất kho
+    document.getElementById('btnTriggerFefoCheck').addEventListener('click', handleFefoCheckAndOutbound);
+
+    // Bắt buộc xuất đè FEFO
+    document.getElementById('btnForceOutbound').addEventListener('click', function() {
+        fefoModal.hide();
+        executeOutbound(true);
+    });
+});
+
+// Khởi chạy camera quét QR
+function startScanner() {
+    const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+    html5QrCode = new Html5Qrcode("qr-reader");
+
+    document.getElementById('cameraPlaceholder').style.display = 'none';
+    document.getElementById('scanStatusBadge').className = 'badge bg-warning text-dark';
+    document.getElementById('scanStatusBadge').innerText = 'Đang quét...';
+
+    html5QrCode.start(
+        { facingMode: "environment" }, // Ưu tiên camera sau của di động
+        config,
+        (decodedText, decodedResult) => {
+            // Khi quét thành công mã QR
+            console.log(`QR Decoded: ${decodedText}`);
+            document.getElementById('scanStatusBadge').className = 'badge bg-success';
+            document.getElementById('scanStatusBadge').innerText = 'Quét thành công!';
+            stopScanner();
+            lookupBatch(decodedText);
+        },
+        (errorMessage) => {
+            // Đang tìm kiếm khung quét
+        }
+    ).then(() => {
+        document.getElementById('btnStartScan').style.display = 'none';
+        document.getElementById('btnStopScan').style.display = 'inline-block';
+    }).catch(err => {
+        console.error("Camera error:", err);
+        alert("Không thể mở Camera: " + err + "\nBạn có thể sử dụng chức năng nhập thủ công bên dưới.");
+        document.getElementById('cameraPlaceholder').style.display = 'flex';
+        document.getElementById('scanStatusBadge').className = 'badge bg-danger';
+        document.getElementById('scanStatusBadge').innerText = 'Lỗi Camera';
+    });
+}
+
+function stopScanner() {
+    if (html5QrCode) {
+        html5QrCode.stop().then(() => {
+            html5QrCode.clear();
+            document.getElementById('btnStartScan').style.display = 'inline-block';
+            document.getElementById('btnStopScan').style.display = 'none';
+            document.getElementById('cameraPlaceholder').style.display = 'flex';
+            document.getElementById('scanStatusBadge').className = 'badge bg-secondary';
+            document.getElementById('scanStatusBadge').innerText = 'Sẵn sàng';
+        }).catch(err => console.error("Stop error:", err));
+    }
+}
+
+// Gọi API tra cứu lô hàng
+function lookupBatch(code) {
+    fetch(`/warehouse/api/batch-info/?code=${encodeURIComponent(code)}`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                currentBatch = data;
+                renderBatchDetails(data);
+            } else {
+                alert(data.message || 'Không tìm thấy lô hàng này!');
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            alert('Lỗi kết nối máy chủ khi tra cứu lô hàng.');
+        });
+}
+
+function renderBatchDetails(batch) {
+    document.getElementById('emptyBatchState').style.display = 'none';
+    document.getElementById('batchDetailsCard').style.display = 'block';
+
+    document.getElementById('dispFruitName').innerText = batch.fruit_name;
+    document.getElementById('dispBatchCode').innerText = batch.batch_code;
+    document.getElementById('dispZoneName').innerText = batch.zone_name;
+    document.getElementById('dispCurrentQty').innerText = batch.current_quantity;
+    document.getElementById('dispExpiryDate').innerText = batch.expiry_date;
+    document.getElementById('dispSupplier').innerText = batch.supplier;
+
+    const unitEls = document.querySelectorAll('.dispUnitText, #dispUnit1');
+    unitEls.forEach(el => el.innerText = batch.unit);
+
+    if (batch.qr_image_url) {
+        document.getElementById('dispQrImage').src = batch.qr_image_url;
+        document.getElementById('dispQrImage').style.display = 'block';
+    } else {
+        document.getElementById('dispQrImage').style.display = 'none';
+    }
+
+    // Trạng thái badge
+    const badge = document.getElementById('badgeBatchStatus');
+    badge.innerText = batch.status_display;
+    if (batch.status === 'in_stock') {
+        badge.className = 'badge bg-success mb-2';
+    } else if (batch.status === 'pending') {
+        badge.className = 'badge bg-warning text-dark mb-2';
+    } else {
+        badge.className = 'badge bg-secondary mb-2';
+    }
+
+    if (batch.zone_id) {
+        document.getElementById('selectInboundZone').value = batch.zone_id;
+    }
+    document.getElementById('inputInboundQty').value = batch.current_quantity || batch.initial_quantity;
+    document.getElementById('inputOutboundQty').value = Math.min(10, batch.current_quantity);
+}
+
+// Xử lý xác nhận nhập kho
+function handleInbound() {
+    if (!currentBatch) return;
+
+    const zoneId = document.getElementById('selectInboundZone').value;
+    const qty = document.getElementById('inputInboundQty').value;
+
+    fetch('/warehouse/api/confirm-inbound/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            batch_id: currentBatch.id,
+            zone_id: zoneId,
+            quantity: qty
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            alert('✅ ' + data.message);
+            lookupBatch(currentBatch.batch_code); // Tải lại thông tin mới nhất
+        } else {
+            alert('❌ ' + data.message);
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        alert('Lỗi gửi yêu cầu nhập kho!');
+    });
+}
+
+// Xử lý kiểm tra FEFO trước khi xuất kho
+function handleFefoCheckAndOutbound() {
+    if (!currentBatch) return;
+
+    const qty = parseInt(document.getElementById('inputOutboundQty').value);
+    if (!qty || qty <= 0) {
+        alert('Vui lòng nhập số lượng xuất hợp lệ!');
+        return;
+    }
+
+    if (qty > currentBatch.current_quantity) {
+        alert(`Số lượng xuất (${qty}) vượt quá số lượng tồn của lô (${currentBatch.current_quantity} ${currentBatch.unit})!`);
+        return;
+    }
+
+    // Gọi API kiểm tra FEFO
+    fetch(`/warehouse/api/check-fefo/?batch_id=${currentBatch.id}`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                if (data.is_violation) {
+                    // Vi phạm FEFO -> Hiển thị cảnh báo Modal
+                    document.getElementById('fefoWarningSummary').innerText = data.message;
+                    const listEl = document.getElementById('earlierBatchesList');
+                    listEl.innerHTML = '';
+                    data.earlier_batches.forEach(b => {
+                        const li = document.createElement('li');
+                        li.className = 'list-group-item bg-transparent px-0 py-2 d-flex justify-content-between align-items-center border-bottom';
+                        li.innerHTML = `
+                            <div>
+                                <span class="badge bg-danger me-2 font-monospace">${b.batch_code}</span>
+                                <span>HSD: <strong>${b.expiry_date}</strong></span>
+                                <small class="text-muted ms-2">(${b.zone_name})</small>
+                            </div>
+                            <span class="badge bg-dark rounded-pill">${b.current_quantity} ${b.unit}</span>
+                        `;
+                        listEl.appendChild(li);
+                    });
+                    fefoModal.show();
+                } else {
+                    // Hợp lệ FEFO -> Tiến hành xuất kho trực tiếp
+                    if (confirm(`Xác nhận xuất kho ${qty} ${currentBatch.unit} từ lô ${currentBatch.batch_code}?`)) {
+                        executeOutbound(false);
+                    }
+                }
+            } else {
+                alert(data.message);
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            alert('Lỗi kiểm tra quy tắc FEFO!');
+        });
+}
+
+function executeOutbound(forceOverride) {
+    const qty = document.getElementById('inputOutboundQty').value;
+    const reason = document.getElementById('selectOutboundReason').value;
+
+    fetch('/warehouse/api/confirm-outbound/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            batch_id: currentBatch.id,
+            quantity: qty,
+            reason: reason,
+            override_fefo: forceOverride
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            alert('✅ ' + data.message);
+            lookupBatch(currentBatch.batch_code);
+        } else {
+            alert('❌ ' + data.message);
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        alert('Lỗi thực hiện xuất kho!');
+    });
+}
+
+// Lấy CSRF token từ Cookie Django
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,147 @@
+{% extends 'core/base.html' %}
+{% load humanize %}
+{% load currency_filters %}
+
+{% block title %}Đặt Hàng Thành Công - FruitFresh{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <!-- Header Card -->
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-4 p-md-5 text-center mb-4">
+                <div class="bg-success text-white rounded-circle d-inline-flex p-3 mx-auto mb-3 shadow-sm">
+                    <i class="fa-solid fa-check fa-3x"></i>
+                </div>
+                <h3 class="fw-bold text-dark mb-1">Cảm Ơn Bạn Đã Đặt Hàng Tại FruitFresh!</h3>
+                <p class="text-muted small mb-3">Đơn hàng của bạn đã được ghi nhận vào hệ thống kho thông minh.</p>
+
+                <div class="d-inline-flex align-items-center bg-light border rounded-pill px-4 py-2 mx-auto mb-3">
+                    <span class="text-muted me-2 small">Mã hóa đơn:</span>
+                    <strong class="font-monospace fs-5 text-success">#{{ order.order_code }}</strong>
+                </div>
+
+                <div>
+                    {% if order.payment_method == 'VNPAY' and order.status == 'confirmed' %}
+                        <span class="badge bg-success px-3 py-2 rounded-pill fs-6">
+                            <i class="fa-solid fa-circle-check me-1"></i> Đã thanh toán trực tuyến qua VNPAY
+                        </span>
+                    {% elif order.payment_method == 'BANK_TRANSFER' %}
+                        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fs-6">
+                            <i class="fa-solid fa-clock me-1"></i> Chờ chuyển khoản qua VietQR
+                        </span>
+                    {% else %}
+                        <span class="badge bg-info text-dark px-3 py-2 rounded-pill fs-6">
+                            <i class="fa-solid fa-truck me-1"></i> Chờ xác nhận giao hàng (COD)
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- VietQR Payment Section (Nếu chọn chuyển khoản ngân hàng) -->
+            {% if vietqr_url %}
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-4 p-md-5 mb-4 text-center border-start border-success border-4">
+                <h4 class="fw-bold text-success mb-2">
+                    <i class="fa-solid fa-qrcode me-2"></i>Mã VietQR Thanh Toán Đơn Hàng
+                </h4>
+                <p class="text-muted small mb-4">Mở ứng dụng Ngân hàng (MB, Vietcombank, Techcombank, v.v.) hoặc Ví MoMo để quét mã thanh toán tự động:</p>
+
+                <div class="d-inline-block p-3 bg-light rounded-4 border shadow-sm mb-3">
+                    <img src="{{ vietqr_url }}" alt="VietQR Code" class="img-fluid rounded-3" style="max-width: 280px;">
+                </div>
+
+                <div class="row g-2 justify-content-center small text-start mx-auto" style="max-width: 420px;">
+                    <div class="col-6 text-muted">Ngân hàng:</div>
+                    <div class="col-6 fw-bold text-dark text-end">MB Bank (Quân Đội)</div>
+
+                    <div class="col-6 text-muted">Số tài khoản:</div>
+                    <div class="col-6 fw-bold text-primary font-monospace text-end fs-6">0335888899</div>
+
+                    <div class="col-6 text-muted">Chủ tài khoản:</div>
+                    <div class="col-6 fw-bold text-dark text-end">NGUYEN HOANG TIEN DAT</div>
+
+                    <div class="col-6 text-muted">Số tiền:</div>
+                    <div class="col-6 fw-bold text-danger text-end fs-6">{{ order.total_amount|vnd }}</div>
+
+                    <div class="col-6 text-muted">Nội dung CK:</div>
+                    <div class="col-6 fw-bold text-success font-monospace text-end">{{ order.order_code }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Order Details -->
+            <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
+                <h5 class="fw-bold text-dark border-bottom pb-3 mb-3">
+                    <i class="fa-solid fa-receipt text-success me-2"></i>Chi Tiết Mặt Hàng
+                </h5>
+
+                <div class="table-responsive mb-3">
+                    <table class="table align-middle">
+                        <thead class="table-light small text-uppercase">
+                            <tr>
+                                <th>Sản phẩm</th>
+                                <th>Số lượng</th>
+                                <th>Đơn giá</th>
+                                <th class="text-end">Thành tiền</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in order.items.all %}
+                            <tr>
+                                <td>
+                                    <strong>{{ item.fruit.name }}</strong>
+                                    <small class="text-muted d-block">{{ item.fruit.origin|default:"Chính ngạch" }}</small>
+                                </td>
+                                <td>{{ item.quantity }} {{ item.fruit.unit }}</td>
+                                <td>{{ item.unit_price|vnd }}</td>
+                                <td class="text-end fw-bold text-dark">{{ item.subtotal|vnd }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th colspan="3" class="text-end">Phí vận chuyển:</th>
+                                <td class="text-end text-success fw-bold">Miễn phí</td>
+                            </tr>
+                            <tr class="table-light">
+                                <th colspan="3" class="text-end fs-5">Tổng thanh toán:</th>
+                                <td class="text-end fs-5 fw-bold text-danger">{{ order.total_amount|vnd }}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <div class="row g-3 p-3 bg-light rounded-3 small">
+                    <div class="col-md-6">
+                        <span class="text-muted d-block">Người nhận hàng:</span>
+                        <strong class="text-dark">{{ order.shipping_name }}</strong> ({{ order.shipping_phone }})
+                    </div>
+                    <div class="col-md-6">
+                        <span class="text-muted d-block">Địa chỉ giao:</span>
+                        <strong class="text-dark">{{ order.shipping_address }}</strong>
+                    </div>
+                    {% if order.notes %}
+                    <div class="col-12">
+                        <span class="text-muted d-block">Ghi chú:</span>
+                        <span>{{ order.notes }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="d-flex flex-wrap gap-2 justify-content-center">
+                <a href="{% url 'print_order_invoice' order.order_code %}" target="_blank" class="btn btn-outline-dark fw-bold px-4 py-2 rounded-3">
+                    <i class="fa-solid fa-print me-1"></i> In hóa đơn bán hàng
+                </a>
+                <a href="{% url 'my_orders' %}" class="btn btn-outline-success fw-bold px-4 py-2 rounded-3">
+                    <i class="fa-solid fa-clock-rotate-left me-1"></i> Xem lịch sử đơn hàng
+                </a>
+                <a href="/" class="btn btn-success fw-bold px-4 py-2 rounded-3 shadow-sm">
+                    <i class="fa-solid fa-house me-1"></i> Quay về Trang chủ
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

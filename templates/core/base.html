@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}FruitFresh - Hệ Thống Trái Cây Tươi & Kho Lạnh Thông Minh{% endblock %}</title>
+    <!-- Bootstrap 5 CSS & FontAwesome -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root {
+            --primary-color: #2e7d32;
+            --primary-hover: #1b5e20;
+            --secondary-color: #ff9800;
+        }
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            background-color: #f8f9fa;
+            color: #333;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        main {
+            flex: 1;
+        }
+        .navbar-custom {
+            background-color: #ffffff;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+            padding: 12px 0;
+        }
+        .brand-logo {
+            font-size: 1.45rem;
+            font-weight: 800;
+            color: var(--primary-color) !important;
+            letter-spacing: -0.5px;
+        }
+        .nav-link {
+            font-weight: 500;
+            color: #495057 !important;
+            margin: 0 4px;
+            transition: color 0.2s;
+        }
+        .nav-link:hover, .nav-link.active {
+            color: var(--primary-color) !important;
+        }
+        .btn-primary-custom {
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+            color: white;
+            font-weight: 600;
+            border-radius: 8px;
+        }
+        .btn-primary-custom:hover {
+            background-color: var(--primary-hover);
+            border-color: var(--primary-hover);
+            color: white;
+        }
+        .footer-custom {
+            background-color: #1f2937;
+            color: #9ca3af;
+            padding: 45px 0 25px 0;
+            margin-top: 60px;
+        }
+        .footer-title {
+            color: #ffffff;
+            font-weight: 700;
+            margin-bottom: 18px;
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+    <!-- Main Navigation Bar -->
+    <nav class="navbar navbar-expand-lg navbar-custom sticky-top">
+        <div class="container">
+            <a class="navbar-brand brand-logo d-flex align-items-center" href="/">
+                <i class="fa-solid fa-leaf text-success me-2 fs-3"></i>FruitFresh
+            </a>
+            <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="mainNav">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3">
+                    <li class="nav-item"><a class="nav-link" href="/"><i class="fa-solid fa-house me-1"></i> Trang chủ</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/#products"><i class="fa-solid fa-apple-whole me-1"></i> Sản phẩm</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/#about"><i class="fa-solid fa-shield-halved me-1"></i> Tiêu chuẩn chất lượng</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/#contact"><i class="fa-solid fa-headset me-1"></i> Liên hệ</a></li>
+                </ul>
+
+                <!-- User actions on right -->
+                <div class="d-flex align-items-center gap-2">
+                    <!-- Shopping Cart Button with Dynamic Badge -->
+                    <a href="{% url 'cart_detail' %}" class="btn btn-outline-success position-relative me-1 px-3 py-2 fw-semibold rounded-3" title="Xem giỏ hàng">
+                        <i class="fa-solid fa-cart-shopping me-1"></i>
+                        <span class="d-none d-sm-inline">Giỏ hàng</span>
+                        <span id="navCartBadge" class="badge rounded-pill bg-danger ms-1">
+                            {{ cart_count|default:0 }}
+                        </span>
+                    </a>
+
+                    {% if user.is_authenticated %}
+                        <!-- User profile dropdown / role action -->
+                        <div class="dropdown">
+                            <button class="btn btn-outline-success dropdown-toggle fw-semibold d-flex align-items-center rounded-3" type="button" data-bs-toggle="dropdown">
+                                <i class="fa-solid fa-circle-user me-2 fs-5"></i>
+                                <span>{{ user.profile.full_name|default:user.username }}</span>
+                                <span class="badge bg-success ms-2 font-monospace">{{ user.profile.get_role_display|default:"Thành viên" }}</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2">
+                                <li class="px-3 py-2 text-muted small border-bottom">
+                                    Đang đăng nhập: <strong>{{ user.username }}</strong>
+                                </li>
+                                <li><a class="dropdown-item py-2" href="{% url 'my_orders' %}"><i class="fa-solid fa-clock-rotate-left me-2 text-primary"></i> Đơn hàng của tôi</a></li>
+                                <!-- Role Specific Shortcuts -->
+                                {% if user.profile.role == 'admin' or user.is_superuser %}
+                                    <li><a class="dropdown-item text-danger fw-bold" href="/admin/" target="_blank"><i class="fa-solid fa-sliders me-2"></i> Bảng Quản Trị Hệ Thống</a></li>
+                                    <li><a class="dropdown-item text-warning-emphasis fw-bold" href="/warehouse/"><i class="fa-solid fa-warehouse me-2"></i> Phân Hệ Quản Lý Kho (FEFO)</a></li>
+                                    <li><a class="dropdown-item text-primary fw-bold" href="/iot/"><i class="fa-solid fa-microchip me-2"></i> Phân Hệ Giám Sát IoT</a></li>
+                                    <li><a class="dropdown-item text-info-emphasis fw-bold" href="/sales/"><i class="fa-solid fa-clipboard-list me-2"></i> Phân Hệ Bán Hàng & Đơn</a></li>
+                                {% elif user.profile.role == 'warehouse' %}
+                                    <li><a class="dropdown-item text-warning-emphasis fw-bold" href="/warehouse/"><i class="fa-solid fa-warehouse me-2"></i> Quản lý kho & Quét QR</a></li>
+                                {% elif user.profile.role == 'iot_tech' %}
+                                    <li><a class="dropdown-item text-primary fw-bold" href="/iot/"><i class="fa-solid fa-microchip me-2"></i> Giám sát cảm biến IoT</a></li>
+                                {% elif user.profile.role == 'sales' %}
+                                    <li><a class="dropdown-item text-info-emphasis fw-bold" href="/sales/"><i class="fa-solid fa-clipboard-list me-2"></i> Quản lý Bán hàng & Đơn</a></li>
+                                {% endif %}
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item text-secondary" href="/logout/"><i class="fa-solid fa-right-from-bracket me-2"></i> Đăng xuất</a></li>
+                            </ul>
+                        </div>
+                    {% else %}
+                        <a href="/login/" class="btn btn-outline-success fw-bold px-3 py-2">
+                            <i class="fa-solid fa-arrow-right-to-bracket me-1"></i> Đăng nhập
+                        </a>
+                        <a href="/register/" class="btn btn-primary-custom px-3 py-2">
+                            <i class="fa-solid fa-user-plus me-1"></i> Đăng ký
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Notification Messages -->
+    <div class="container mt-3">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show shadow-sm" role="alert">
+                    <i class="fa-solid fa-circle-info me-2"></i>{{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+
+    <!-- Main Content -->
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer-custom">
+        <div class="container">
+            <div class="row g-4 mb-4">
+                <div class="col-lg-4 col-md-6">
+                    <h5 class="brand-logo mb-3"><i class="fa-solid fa-leaf text-success me-2"></i>FruitFresh</h5>
+                    <p class="small">Hệ thống phân phối trái cây nhập khẩu & nội địa cao cấp. Bảo quản bằng công nghệ kho lạnh thông minh chuẩn nhiệt ẩm, giữ trọn độ tươi giòn tự nhiên.</p>
+                    <div class="d-flex gap-3 text-white fs-5 mt-3">
+                        <a href="#" class="text-secondary"><i class="fa-brands fa-facebook"></i></a>
+                        <a href="#" class="text-secondary"><i class="fa-brands fa-instagram"></i></a>
+                        <a href="#" class="text-secondary"><i class="fa-brands fa-tiktok"></i></a>
+                    </div>
+                </div>
+                <div class="col-lg-2 col-md-6">
+                    <h6 class="footer-title">DANH MỤC</h6>
+                    <ul class="list-unstyled small">
+                        <li class="mb-2"><a href="/?category=trai-cay-nhap-khau" class="text-decoration-none text-secondary">Trái cây nhập khẩu</a></li>
+                        <li class="mb-2"><a href="/?category=trai-cay-nhiet-doi" class="text-decoration-none text-secondary">Trái cây nhiệt đới</a></li>
+                        <li class="mb-2"><a href="/?category=dac-san-dua" class="text-decoration-none text-secondary">Đặc sản vùng miền</a></li>
+                    </ul>
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <h6 class="footer-title">CHÍNH SÁCH</h6>
+                    <ul class="list-unstyled small">
+                        <li class="mb-2"><span class="text-secondary">Cam kết 100% tươi sạch chuẩn VietGAP</span></li>
+                        <li class="mb-2"><span class="text-secondary">Đổi trả trong 24h nếu hư hỏng</span></li>
+                        <li class="mb-2"><span class="text-secondary">Giao hàng hỏa tốc trong 2 giờ</span></li>
+                    </ul>
+                </div>
+                <div class="col-lg-3 col-md-6" id="contact">
+                    <h6 class="footer-title">LIÊN HỆ & CỬA HÀNG</h6>
+                    <p class="small mb-2"><i class="fa-solid fa-location-dot me-2 text-success"></i>Trung tâm Kho vận & Cửa hàng TP.HCM</p>
+                    <p class="small mb-2"><i class="fa-solid fa-phone me-2 text-success"></i>Hotline: 1900 8888 (8:00 - 21:00)</p>
+                    <p class="small mb-0"><i class="fa-solid fa-envelope me-2 text-success"></i>support@fruitfresh.vn</p>
+                </div>
+            </div>
+            <div class="text-center pt-3 border-top border-secondary border-opacity-25 small">
+                © 2026 FruitFresh Shop. All rights reserved. Công nghệ bảo quản kho lạnh thông minh.
+            </div>
+        </div>
+    </footer>
+
+    <!-- Floating AI Assistant Chat Widget -->
+    <div id="aiChatButton" class="position-fixed shadow-lg d-flex align-items-center justify-content-center text-white" 
+         style="bottom: 25px; right: 25px; width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(135deg, #2e7d32, #1b5e20); z-index: 1050; cursor: pointer; transition: transform 0.2s;"
+         title="Trò chuyện cùng Trợ lý AI Gemini Flash" onclick="toggleAiChat()">
+        <i class="fa-solid fa-robot fs-4" id="aiBtnIcon"></i>
+    </div>
+
+    <!-- AI Chat Window -->
+    <div id="aiChatWindow" class="position-fixed bg-white shadow-lg border rounded-4 d-flex flex-column"
+         style="bottom: 92px; right: 25px; width: 380px; max-width: calc(100vw - 35px); height: 530px; max-height: calc(100vh - 120px); z-index: 1051; display: none !important; overflow: hidden;">
+        
+        <!-- Chat Header -->
+        <div class="px-3 py-2 text-white d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #2e7d32, #1b5e20);">
+            <div class="d-flex align-items-center">
+                <div class="bg-white text-success rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 34px; height: 34px;">
+                    <i class="fa-solid fa-robot"></i>
+                </div>
+                <div>
+                    <h6 class="fw-bold mb-0" style="font-size: 14px;">Trợ Lý Trí Tuệ Nhân Tạo AI</h6>
+                    <small class="d-block" style="font-size: 11px; opacity: 0.9;">
+                        <span class="d-inline-block rounded-circle bg-success me-1 border border-white" style="width: 7px; height: 7px;"></span>
+                        Hệ Chuyên Gia Nội Bộ • RAG Kho Lạnh & Đặt Hàng
+                    </small>
+                </div>
+            </div>
+            <button type="button" class="btn-close btn-close-white" style="font-size: 12px;" onclick="toggleAiChat()"></button>
+        </div>
+
+        <!-- Chat Body -->
+        <div id="aiChatMessages" class="p-3 flex-grow-1 overflow-auto bg-light" style="font-size: 13.5px; line-height: 1.45;">
+            <!-- Initial AI message -->
+            <div class="d-flex mb-3">
+                <div class="bg-white border rounded-3 p-3 shadow-sm text-dark" style="max-width: 90%;">
+                    Kính chào quý khách. Tôi là Trợ lý AI Chuyên gia Kho lạnh & Dinh dưỡng FruitFresh. Tôi được tích hợp trực tiếp dữ liệu cảm biến IoT thời gian thực và tiêu chuẩn công nghệ sau thu hoạch để tư vấn dinh dưỡng, nhiệt độ bảo quản và hỗ trợ quý khách đặt hàng nhanh chóng.
+                </div>
+            </div>
+
+            <!-- Quick prompt chips -->
+            <div class="mb-3" id="quickPromptChips">
+                <small class="text-muted d-block mb-1" style="font-size: 11px;">Gợi ý câu hỏi nghiệp vụ:</small>
+                <div class="d-flex flex-wrap gap-1">
+                    <button class="btn btn-sm btn-white border bg-white rounded-pill text-start py-1 px-2" style="font-size: 11px;" onclick="sendQuickPrompt('Nhiệt độ hiện tại của các buồng kho lạnh đo được bao nhiêu?')">
+                        <i class="fa-solid fa-snowflake text-info me-1"></i>Giám sát kho IoT
+                    </button>
+                    <button class="btn btn-sm btn-white border bg-white rounded-pill text-start py-1 px-2" style="font-size: 11px;" onclick="sendQuickPrompt('Trái cây nào phù hợp cho người tiểu đường hoặc ăn kiêng?')">
+                        <i class="fa-solid fa-heart-pulse text-danger me-1"></i>Dinh dưỡng tiểu đường
+                    </button>
+                    <button class="btn btn-sm btn-white border bg-white rounded-pill text-start py-1 px-2" style="font-size: 11px;" onclick="sendQuickPrompt('Tại sao không nên để xoài hoặc chuối vào ngăn quá lạnh?')">
+                        <i class="fa-solid fa-triangle-exclamation text-warning me-1"></i>Tổn thương lạnh
+                    </button>
+                    <button class="btn btn-sm btn-white border bg-white rounded-pill text-start py-1 px-2" style="font-size: 11px;" onclick="sendQuickPrompt('Thêm 2 kg Táo Envy Mỹ vào giỏ hàng giúp tôi')">
+                        <i class="fa-solid fa-cart-plus text-success me-1"></i>Thêm 2 kg Táo Envy
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Typing indicator -->
+        <div id="aiTypingIndicator" class="px-3 py-1 bg-light border-top text-muted small" style="display: none; font-size: 12px;">
+            <i class="fa-solid fa-spinner fa-spin me-1 text-success"></i> Trợ lý AI đang xử lý dữ liệu...
+        </div>
+
+        <!-- Chat Input -->
+        <div class="p-2 bg-white border-top">
+            <div class="input-group">
+                <input type="text" id="aiChatInput" class="form-control form-control-sm border-0" placeholder="Nhập câu hỏi hoặc yêu cầu đặt hàng..." onkeypress="handleAiInputKeyPress(event)">
+                <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnSendAiChat" onclick="sendAiMessage()">
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+    let isAiChatOpen = false;
+
+    function toggleAiChat() {
+        const win = document.getElementById('aiChatWindow');
+        const icon = document.getElementById('aiBtnIcon');
+        isAiChatOpen = !isAiChatOpen;
+
+        if (isAiChatOpen) {
+            win.style.setProperty('display', 'flex', 'important');
+            icon.className = 'fa-solid fa-xmark fs-4';
+            document.getElementById('aiChatInput').focus();
+            scrollChatToBottom();
+        } else {
+            win.style.setProperty('display', 'none', 'important');
+            icon.className = 'fa-solid fa-robot fs-4';
+        }
+    }
+
+    function sendQuickPrompt(text) {
+        document.getElementById('aiChatInput').value = text;
+        sendAiMessage();
+    }
+
+    function handleAiInputKeyPress(e) {
+        if (e.key === 'Enter') {
+            sendAiMessage();
+        }
+    }
+
+    function sendAiMessage() {
+        const input = document.getElementById('aiChatInput');
+        const message = input.value.trim();
+        if (!message) return;
+
+        // Render user message bubble
+        appendChatMessage('user', message);
+        input.value = '';
+
+        // Show typing indicator
+        document.getElementById('aiTypingIndicator').style.display = 'block';
+        document.getElementById('btnSendAiChat').disabled = true;
+        scrollChatToBottom();
+
+        fetch('/api/ai/chat/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({ message: message })
+        })
+        .then(res => res.json())
+        .then(data => {
+            document.getElementById('aiTypingIndicator').style.display = 'none';
+            document.getElementById('btnSendAiChat').disabled = false;
+
+            if (data.success) {
+                appendChatMessage('assistant', data.reply, data.cart_updated, data.action_html);
+                // Nếu Function Calling thêm vào giỏ thành công, cập nhật badge giỏ hàng
+                if (data.cart_updated && data.cart_count) {
+                    const badge = document.getElementById('navCartBadge');
+                    if (badge) badge.innerText = data.cart_count;
+                }
+            } else {
+                appendChatMessage('assistant', data.message || 'Xin lỗi, tôi gặp sự cố khi xử lý thông tin.');
+            }
+            scrollChatToBottom();
+        })
+        .catch(err => {
+            document.getElementById('aiTypingIndicator').style.display = 'none';
+            document.getElementById('btnSendAiChat').disabled = false;
+            console.error(err);
+            appendChatMessage('assistant', 'Không thể kết nối đến máy chủ. Quý khách vui lòng thử lại sau.');
+            scrollChatToBottom();
+        });
+    }
+
+    function openColdChainModal(fruitId, fruitName) {
+        if (typeof showPreservationModal === 'function') {
+            showPreservationModal(fruitId, fruitName);
+        } else {
+            window.location.href = `/?show_preservation=${fruitId}`;
+        }
+    }
+
+    function appendChatMessage(role, text, isCartAction = false, actionHtml = '') {
+        const container = document.getElementById('aiChatMessages');
+        const div = document.createElement('div');
+        div.className = role === 'user' ? 'd-flex justify-content-end mb-3' : 'd-flex mb-3';
+
+        const bubble = document.createElement('div');
+        if (role === 'user') {
+            bubble.className = 'bg-success text-white rounded-3 p-2 px-3 shadow-sm text-start';
+            bubble.style.maxWidth = '85%';
+            bubble.innerText = text;
+        } else {
+            bubble.className = 'bg-white border rounded-3 p-3 shadow-sm text-dark text-start';
+            bubble.style.maxWidth = '90%';
+            bubble.innerHTML = text.replace(/\n/g, '<br>');
+
+            if (isCartAction) {
+                const actionBadge = document.createElement('div');
+                actionBadge.className = 'mt-2 pt-2 border-top small text-success fw-bold';
+                actionBadge.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i> [Hệ thống: Đã kích hoạt Function Call thêm vào giỏ hàng thành công]';
+                bubble.appendChild(actionBadge);
+            }
+
+            if (actionHtml) {
+                const actionContainer = document.createElement('div');
+                actionContainer.innerHTML = actionHtml;
+                bubble.appendChild(actionContainer);
+            }
+        }
+
+        div.appendChild(bubble);
+        container.appendChild(div);
+    }
+
+    function scrollChatToBottom() {
+        const container = document.getElementById('aiChatMessages');
+        container.scrollTop = container.scrollHeight;
+    }
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>
+

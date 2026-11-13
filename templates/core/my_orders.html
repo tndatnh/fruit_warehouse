@@ -1,0 +1,111 @@
+{% extends 'core/base.html' %}
+{% load humanize %}
+{% load currency_filters %}
+
+{% block title %}Lịch Sử Đơn Hàng Của Tôi - FruitFresh{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-success">Trang chủ</a></li>
+            <li class="breadcrumb-item active">Lịch sử đơn hàng</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1 text-dark"><i class="fa-solid fa-clock-rotate-left text-success me-2"></i>Đơn Hàng Của Tôi</h2>
+            <p class="text-muted small mb-0">Theo dõi trạng thái xử lý và vận chuyển các đơn hàng trái cây tươi của bạn.</p>
+        </div>
+        <a href="/" class="btn btn-outline-success rounded-3">
+            <i class="fa-solid fa-plus me-1"></i> Mua thêm trái cây
+        </a>
+    </div>
+
+    {% if orders %}
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th class="ps-4">Mã Đơn</th>
+                        <th>Ngày Đặt</th>
+                        <th>Sản phẩm</th>
+                        <th>Tổng tiền</th>
+                        <th>Thanh toán</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end pe-4">Chi tiết</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in orders %}
+                    <tr>
+                        <td class="ps-4 fw-bold font-monospace text-primary">
+                            #{{ order.order_code }}
+                        </td>
+                        <td class="small text-muted">
+                            {{ order.created_at|date:"d/m/Y H:i" }}
+                        </td>
+                        <td>
+                            <div class="small">
+                                {% for item in order.items.all|slice:":2" %}
+                                <div>• {{ item.fruit.name }} x {{ item.quantity }} {{ item.fruit.unit }}</div>
+                                {% endfor %}
+                                {% if order.items.count > 2 %}
+                                <span class="text-muted" style="font-size: 11px;">+ {{ order.items.count|add:"-2" }} sản phẩm khác</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <strong class="text-danger">{{ order.total_amount|vnd }}</strong>
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">
+                                {{ order.get_payment_method_display }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if order.status == 'confirmed' %}
+                                <span class="badge bg-success">Đã thanh toán / Xác nhận</span>
+                            {% elif order.status == 'shipping' %}
+                                <span class="badge bg-primary">Đang giao hàng</span>
+                            {% elif order.status == 'completed' %}
+                                <span class="badge bg-secondary">Hoàn thành</span>
+                            {% elif order.status == 'cancelled' %}
+                                <span class="badge bg-danger">Đã hủy</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">Chờ xử lý</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end pe-4">
+                            <a href="{% url 'order_success' order.order_code %}" class="btn btn-sm btn-outline-success rounded-pill px-3">
+                                Xem <i class="fa-solid fa-angle-right ms-1"></i>
+                            </a>
+                            <a href="{% url 'print_order_invoice' order.order_code %}" target="_blank" class="btn btn-sm btn-outline-dark rounded-pill px-2 ms-1" title="In hóa đơn">
+                                <i class="fa-solid fa-print"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <div class="card border-0 shadow-sm rounded-4 bg-white p-5 text-center my-4">
+        <div class="bg-success bg-opacity-10 text-success rounded-circle d-inline-flex p-4 mx-auto mb-3">
+            <i class="fa-solid fa-receipt fa-3x"></i>
+        </div>
+        <h4 class="fw-bold text-dark">Bạn chưa có đơn hàng nào</h4>
+        <p class="text-muted small">Hãy chọn mua các loại trái cây tươi ngon hảo hạng chuẩn VietGAP tại cửa hàng của chúng tôi.</p>
+        <div class="mt-2">
+            <a href="/" class="btn btn-success fw-bold px-4 py-2 rounded-3 shadow-sm">
+                <i class="fa-solid fa-apple-whole me-1"></i> Khám phá sản phẩm
+            </a>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

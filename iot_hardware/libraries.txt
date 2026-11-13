@@ -1,0 +1,2 @@
+# Thư viện cảm biến DHT22 cho ESP32 trên Wokwi
+DHT sensor library for ESPx
