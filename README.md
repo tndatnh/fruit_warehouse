@@ -1,4 +1,3 @@
-# 🍎 FRUITFRESH — HỆ THỐNG GIÁM SÁT BẢO QUẢN VÀ QUẢN LÝ KHO TRÁI CÂY IOT TÍCH HỢP AI
 
 > **Đồ án tốt nghiệp ngành Công nghệ Phần mềm**  
 > **Sinh viên thực hiện:** Nguyễn Hoàng Tiến Đạt — **MSSV:** `1150080011` — **Lớp:** `11_ĐH_CNPM1`  
