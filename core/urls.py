@@ -3,7 +3,7 @@ URL routes for core app.
 """
 
 from django.urls import path
-from . import views
+from . import views, mobile_api
 
 urlpatterns = [
     # E-commerce Storefront
@@ -11,6 +11,7 @@ urlpatterns = [
     
     # Authentication
     path("login/", views.user_login, name="login"),
+    path("accounts/login/", views.user_login, name="accounts_login"),
     path("register/", views.user_register, name="register"),
     path("logout/", views.user_logout, name="logout"),
     path("auth/google/", views.google_auth, name="google_auth"),
@@ -60,6 +61,15 @@ urlpatterns = [
     path("sales/export/orders-excel/", views.export_sales_excel, name="export_sales_excel"),
     path("iot/export/telemetry-excel/", views.export_iot_telemetry_excel, name="export_iot_telemetry_excel"),
     path("order/<str:order_code>/invoice/", views.print_order_invoice, name="print_order_invoice"),
+
+    # Mobile App Flutter Native REST API
+    path("api/mobile/login/", mobile_api.mobile_login, name="mobile_login"),
+    path("api/mobile/batches/", mobile_api.mobile_batches, name="mobile_batches"),
+    path("api/mobile/batch-info/", mobile_api.mobile_batch_info, name="mobile_batch_info"),
+    path("api/mobile/check-fefo/", mobile_api.mobile_check_fefo, name="mobile_check_fefo"),
+    path("api/mobile/confirm-inbound/", mobile_api.mobile_confirm_inbound, name="mobile_confirm_inbound"),
+    path("api/mobile/confirm-outbound/", mobile_api.mobile_confirm_outbound, name="mobile_confirm_outbound"),
+    path("api/mobile/iot-status/", mobile_api.mobile_iot_status, name="mobile_iot_status"),
 ]
 
 

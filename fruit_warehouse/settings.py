@@ -18,6 +18,20 @@ DEBUG = True
 
 ALLOWED_HOSTS = ['*']
 
+CSRF_TRUSTED_ORIGINS = [
+    'https://tiendat-fruit-iot.loca.lt',
+    'http://tiendat-fruit-iot.loca.lt',
+    'https://*.loca.lt',
+    'http://*.loca.lt',
+    'https://*.ngrok-free.app',
+    'http://*.ngrok-free.app',
+    'https://*.ngrok-free.dev',
+    'https://*.ngrok.io',
+    'https://*.trycloudflare.com',
+    'http://127.0.0.1:8000',
+    'http://localhost:8000',
+]
+
 # Application definition
 INSTALLED_APPS = [
     "jazzmin",  # Modern Admin Dashboard theme (must be before django.contrib.admin)
@@ -205,6 +219,10 @@ GEMINI_MODEL = "gemini-2.5-flash"
 # CẤU HÌNH KHÓA BẢO MẬT API TELEMETRY IOT
 # ===========================================================
 IOT_SECRET_KEY = os.environ.get("IOT_SECRET_KEY", "fruitfresh-iot-secret-2026")
+
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'home'
+LOGOUT_REDIRECT_URL = 'login'
 
 
 

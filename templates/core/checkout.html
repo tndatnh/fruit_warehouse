@@ -76,25 +76,7 @@
                             </div>
                         </div>
 
-                        <!-- Option 2: VietQR Chuyển Khoản -->
-                        <div class="border rounded-4 p-3 payment-option position-relative" style="cursor: pointer;" onclick="selectPayment('BANK_TRANSFER')">
-                            <div class="form-check d-flex align-items-center">
-                                <input class="form-check-input me-3 fs-5" type="radio" name="payment_method" id="pay_bank" value="BANK_TRANSFER">
-                                <label class="form-check-label flex-grow-1" for="pay_bank" style="cursor: pointer;">
-                                    <div class="d-flex justify-content-between align-items-center flex-wrap">
-                                        <div>
-                                            <strong class="text-dark d-block">Chuyển khoản nhanh qua VietQR (NAPAS 247)</strong>
-                                            <small class="text-muted">Quét mã QR bằng App của mọi ngân hàng, tự động điền số tiền và nội dung</small>
-                                        </div>
-                                        <span class="badge bg-success px-3 py-2 fw-bold text-uppercase mt-2 mt-sm-0">
-                                            <i class="fa-solid fa-bolt me-1"></i> VietQR
-                                        </span>
-                                    </div>
-                                </label>
-                            </div>
-                        </div>
-
-                        <!-- Option 3: COD -->
+                        <!-- Option 2: COD -->
                         <div class="border rounded-4 p-3 payment-option position-relative" style="cursor: pointer;" onclick="selectPayment('COD')">
                             <div class="form-check d-flex align-items-center">
                                 <input class="form-check-input me-3 fs-5" type="radio" name="payment_method" id="pay_cod" value="COD">
@@ -188,10 +170,6 @@ function selectPayment(method) {
         document.getElementById('pay_vnpay').checked = true;
         btn.innerHTML = '<i class="fa-solid fa-arrow-right-to-bracket me-2"></i> Chuyển Sang Cổng VNPAY Để Thanh Toán';
         btn.className = 'btn btn-primary w-100 py-3 fw-bold rounded-3 shadow text-uppercase fs-6';
-    } else if (method === 'BANK_TRANSFER') {
-        document.getElementById('pay_bank').checked = true;
-        btn.innerHTML = '<i class="fa-solid fa-qrcode me-2"></i> Đặt Hàng & Nhận Mã VietQR';
-        btn.className = 'btn btn-success w-100 py-3 fw-bold rounded-3 shadow text-uppercase fs-6';
     } else {
         document.getElementById('pay_cod').checked = true;
         btn.innerHTML = '<i class="fa-solid fa-check-circle me-2"></i> Đặt Hàng Nhận Tiền Mặt (COD)';

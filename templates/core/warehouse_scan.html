@@ -338,8 +338,14 @@ function lookupBatch(code) {
 }
 
 function renderBatchDetails(batch) {
-    document.getElementById('emptyBatchState').style.display = 'none';
-    document.getElementById('batchDetailsCard').style.display = 'block';
+    const emptyState = document.getElementById('emptyBatchState');
+    emptyState.classList.add('d-none');
+    emptyState.classList.remove('d-flex');
+    emptyState.style.display = 'none';
+
+    const card = document.getElementById('batchDetailsCard');
+    card.classList.remove('d-none');
+    card.style.display = 'block';
 
     document.getElementById('dispFruitName').innerText = batch.fruit_name;
     document.getElementById('dispBatchCode').innerText = batch.batch_code;
@@ -358,13 +364,23 @@ function renderBatchDetails(batch) {
         document.getElementById('dispQrImage').style.display = 'none';
     }
 
-    // Trạng thái badge
+    // Trạng thái badge & Tự động chọn Tab phù hợp
     const badge = document.getElementById('badgeBatchStatus');
     badge.innerText = batch.status_display;
     if (batch.status === 'in_stock') {
         badge.className = 'badge bg-success mb-2';
+        // Lô đã trong kho -> Tự động kích hoạt Tab Xuất kho FEFO
+        try {
+            const outboundTab = new bootstrap.Tab(document.getElementById('tab-outbound'));
+            outboundTab.show();
+        } catch(e) { console.warn(e); }
     } else if (batch.status === 'pending') {
         badge.className = 'badge bg-warning text-dark mb-2';
+        // Lô chờ nhập kho -> Kích hoạt Tab Nhập kho
+        try {
+            const inboundTab = new bootstrap.Tab(document.getElementById('tab-inbound'));
+            inboundTab.show();
+        } catch(e) { console.warn(e); }
     } else {
         badge.className = 'badge bg-secondary mb-2';
     }

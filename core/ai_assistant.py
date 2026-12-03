@@ -24,6 +24,7 @@ Sinh viên thực hiện: Nguyễn Hoàng Tiến Đạt - HCMUNRE
 import json
 import re
 import unicodedata
+from urllib.parse import quote_plus
 from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
@@ -256,11 +257,15 @@ def get_realtime_iot_telemetry_summary():
 
 def build_fruit_action_buttons(fruit):
     """Tạo các nút bấm liên kết hành động trực quan cho sản phẩm trái cây."""
+    search_url = f"/?q={quote_plus(fruit.name)}"
     return (
         f'<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+        f'<a href="{search_url}" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-2" style="font-size: 11px;">'
+        f'<i class="fa-solid fa-eye me-1"></i>Xem trên Cửa hàng'
+        f'</a>'
         f'<button type="button" class="btn btn-sm btn-outline-info rounded-pill py-1 px-2" style="font-size: 11px;" '
         f'onclick="openColdChainModal({fruit.id}, \'{fruit.name}\')">'
-        f'<i class="fa-solid fa-snowflake me-1"></i>Kiểm chứng Chuỗi lạnh IoT'
+        f'<i class="fa-solid fa-snowflake me-1"></i>Chuỗi lạnh IoT'
         f'</button>'
         f'<button type="button" class="btn btn-sm btn-outline-success rounded-pill py-1 px-2" style="font-size: 11px;" '
         f'onclick="sendQuickPrompt(\'Thêm 1 {fruit.unit} {fruit.name} vào giỏ hàng giúp tôi\')">'
@@ -494,6 +499,122 @@ def process_ai_chat(user, session_id, user_message, request=None):
         else:
             # Khách hàng hỏi chung về cảm biến -> chuyển sang tóm tắt nhiệt độ kho
             pass
+
+    # 2.3 Tra cứu Đơn hàng cá nhân & Link Hóa đơn (Order Tracking Lookup)
+    order_code_match = re.search(r'\b((?:DH|ORD)-[A-Z0-9-]+)\b', user_message, re.IGNORECASE)
+    order_lookup_keywords = [
+        'đơn hàng của tôi', 'don hang cua toi', 'kiểm tra đơn', 'kiem tra don',
+        'tra cứu đơn', 'tra cuu don', 'đơn đã đặt', 'don da dat', 'xem đơn hàng',
+        'xem don hang', 'lịch sử mua', 'lich su mua', 'tình trạng đơn', 'tinh trang don'
+    ]
+    if not ai_reply and (order_code_match or any(k in msg_lower or k in msg_no_accent for k in order_lookup_keywords)):
+        if not (user and user.is_authenticated):
+            ai_reply = (
+                "Để bảo mật thông tin đơn hàng, quý khách vui lòng đăng nhập tài khoản trước khi tra cứu.\n\n"
+                "👉 [Đăng nhập ngay](/login/) để xem lịch sử đơn hàng và hóa đơn điện tử."
+            )
+            action_html = (
+                '<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                '<a href="/login/" class="btn btn-sm btn-success rounded-pill py-1 px-3" style="font-size: 11px;">'
+                '<i class="fa-solid fa-right-to-bracket me-1"></i>Đăng nhập Tra cứu Đơn'
+                '</a></div>'
+            )
+            intent_detected = "order_lookup_login_required"
+        else:
+            if order_code_match:
+                code_q = order_code_match.group(1).upper()
+                if user_role in ['sales', 'admin']:
+                    target_order = Order.objects.filter(order_code__iexact=code_q).first()
+                else:
+                    target_order = Order.objects.filter(order_code__iexact=code_q, customer=user).first()
+
+                if target_order:
+                    ai_reply = (
+                        f"📦 **THÔNG TIN ĐƠN HÀNG #{target_order.order_code}**:\n"
+                        f"• Trạng thái: **{target_order.get_status_display()}**\n"
+                        f"• Thanh toán: {target_order.get_payment_method_display()}\n"
+                        f"• Tổng tiền: **{int(target_order.total_amount):,} VNĐ**\n"
+                        f"• Ngày đặt: {target_order.created_at.strftime('%H:%M %d/%m/%Y')}\n\n"
+                        f"🔗 [Xem & In Hóa đơn #{target_order.order_code}](/order/{target_order.order_code}/invoice/)\n"
+                        f"🔗 [Quản lý tất cả đơn hàng](/my-orders/)"
+                    )
+                    action_html = (
+                        f'<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                        f'<a href="/order/{target_order.order_code}/invoice/" class="btn btn-sm btn-outline-success rounded-pill py-1 px-2" style="font-size: 11px;">'
+                        f'<i class="fa-solid fa-file-invoice me-1"></i>Xem Hóa đơn</a>'
+                        f'<a href="/my-orders/" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-2" style="font-size: 11px;">'
+                        f'<i class="fa-solid fa-box me-1"></i>Đơn hàng của tôi</a>'
+                        f'</div>'
+                    )
+                else:
+                    ai_reply = (
+                        f"Không tìm thấy đơn hàng mã **{code_q}** thuộc tài khoản của bạn.\n"
+                        f"Bạn có thể kiểm tra lại danh sách tại [Đơn hàng của tôi](/my-orders/)."
+                    )
+                intent_detected = "order_detail_lookup"
+            else:
+                my_recent_orders = Order.objects.filter(customer=user).order_by('-created_at')[:5]
+                if my_recent_orders.exists():
+                    lines = ["📦 **CÁC ĐƠN HÀNG GẦN NHẤT CỦA BẠN:**"]
+                    for o in my_recent_orders:
+                        lines.append(
+                            f"• **#{o.order_code}** ({o.get_status_display()}) — {int(o.total_amount):,} VNĐ "
+                            f"([Xem hóa đơn](/order/{o.order_code}/invoice/))"
+                        )
+                    lines.append("\n👉 Bấm để xem chi tiết: [Trang Đơn Hàng Của Tôi](/my-orders/)")
+                    ai_reply = "\n".join(lines)
+                    action_html = (
+                        '<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                        '<a href="/my-orders/" class="btn btn-sm btn-success rounded-pill py-1 px-3" style="font-size: 11px;">'
+                        '<i class="fa-solid fa-box-open me-1"></i>Mở Đơn Hàng Của Tôi'
+                        '</a></div>'
+                    )
+                else:
+                    ai_reply = (
+                        "Bạn chưa có đơn hàng nào trên hệ thống.\n"
+                        "👉 [Khám phá Cửa hàng Trái cây Tươi](/) để đặt đơn đầu tiên ngay hôm nay!"
+                    )
+                intent_detected = "user_orders_list"
+
+    # 2.4 Tra cứu Lô hàng cụ thể theo mã BATCH-... (Dành cho Thủ kho / Admin / Kỹ thuật IoT)
+    batch_code_match = re.search(r'\b(BATCH-[A-Z0-9-]+)\b', user_message, re.IGNORECASE)
+    if not ai_reply and batch_code_match:
+        b_code = batch_code_match.group(1).upper()
+        if user_role in ['warehouse', 'admin', 'iot_tech']:
+            batch = Batch.objects.filter(batch_code__iexact=b_code).select_related('fruit', 'storage_zone').first()
+            if batch:
+                zone_name = batch.storage_zone.name if batch.storage_zone else 'Chưa xếp buồng'
+                ai_reply = (
+                    f"🏷️ **THÔNG TIN LÔ HÀNG [{batch.batch_code}]**:\n"
+                    f"• Sản phẩm: **{batch.fruit.name}**\n"
+                    f"• Trạng thái: **{batch.get_status_display()}**\n"
+                    f"• Tồn kho hiện tại: **{batch.current_quantity}/{batch.initial_quantity} {batch.fruit.unit}**\n"
+                    f"• Buồng bảo quản: {zone_name}\n"
+                    f"• Hạn sử dụng (FEFO): **{batch.expiry_date.strftime('%d/%m/%Y')}**\n"
+                    f"• Nhà cung cấp: {batch.supplier or 'Chưa cập nhật'}\n\n"
+                    f"🔗 [In Tem QR Lô {batch.batch_code}](/warehouse/batch/{batch.id}/print/)\n"
+                    f"🔗 [Mở Trang Quét QR Kho](/warehouse/scan/)"
+                )
+                action_html = (
+                    f'<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                    f'<a href="/warehouse/batch/{batch.id}/print/" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-2" style="font-size: 11px;">'
+                    f'<i class="fa-solid fa-print me-1"></i>In Tem QR</a>'
+                    f'<a href="/warehouse/scan/" class="btn btn-sm btn-outline-success rounded-pill py-1 px-2" style="font-size: 11px;">'
+                    f'<i class="fa-solid fa-qrcode me-1"></i>Quét / Xuất FEFO</a>'
+                    f'</div>'
+                )
+            else:
+                ai_reply = (
+                    f"Không tìm thấy lô hàng có mã **{b_code}** trong kho.\n"
+                    f"🔗 [Kiểm tra Danh sách Lô hàng tại Kho](/warehouse/)"
+                )
+            intent_detected = "warehouse_batch_lookup"
+        else:
+            ai_reply = (
+                "Mã lô hàng nội bộ chỉ dành cho Thủ kho và Quản trị viên tra cứu.\n"
+                "Quý khách có thể kiểm chứng trực tiếp lịch sử nhiệt độ chuỗi lạnh ngay trên từng sản phẩm tại [Trang Cửa hàng](/)!"
+            )
+            intent_detected = "batch_lookup_restricted"
 
     # =========================================================================
     # GÓI B - TẦNG 3: NGỮ CẢNH ĐA LƯỢT & FUNCTION CALLING ĐẶT HÀNG
@@ -973,13 +1094,22 @@ def process_ai_chat(user, session_id, user_message, request=None):
             lines = ["DANH MỤC TRÁI CÂY TƯƠI VÀ BẢNG GIÁ NIÊM YẾT TẠI FRUITFRESH:"]
             for f in fruits:
                 zone_str = f.category.default_zone.name if (f.category and f.category.default_zone) else "Kho lạnh tiêu chuẩn"
+                f_url = f"/?q={quote_plus(f.name)}"
                 lines.append(
-                    f"• {f.name}: {int(f.price):,} VNĐ/{f.unit} | Còn: {f.stock} {f.unit} | Xuất xứ: {f.origin or 'Việt Nam'} (Bảo quản: {zone_str})"
+                    f"• **{f.name}**: {int(f.price):,} VNĐ/{f.unit} | Còn: {f.stock} {f.unit} ({zone_str}) — [Xem chi tiết]({f_url})"
                 )
             lines.append(
-                "\nQuý khách có thể yêu cầu tôi tư vấn chi tiết về từng loại hoặc đặt hàng nhanh bằng câu lệnh: 'Thêm [số lượng] [tên quả] vào giỏ hàng'."
+                "\nQuý khách có thể bấm vào link từng sản phẩm để xem hoặc đặt nhanh: 'Thêm [số lượng] [tên quả] vào giỏ hàng'."
             )
             ai_reply = "\n".join(lines)
+            action_html = (
+                '<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                '<a href="/" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-2" style="font-size: 11px;">'
+                '<i class="fa-solid fa-store me-1"></i>Mở Cửa hàng</a>'
+                '<a href="/cart/" class="btn btn-sm btn-outline-success rounded-pill py-1 px-2" style="font-size: 11px;">'
+                '<i class="fa-solid fa-basket-shopping me-1"></i>Xem Giỏ hàng</a>'
+                '</div>'
+            )
             intent_detected = "product_catalog"
 
     # =========================================================================
@@ -995,12 +1125,20 @@ def process_ai_chat(user, session_id, user_message, request=None):
             )
             intent_detected = "shipping_policy"
 
-        elif any(k in msg_lower or k in msg_no_accent for k in ['thanh toán', 'thanh toan', 'vnpay', 'vietqr', 'chuyển khoản', 'chuyen khoan', 'cod', 'tiền mặt', 'tien mat']):
+        elif any(k in msg_lower or k in msg_no_accent for k in ['thanh toán', 'thanh toan', 'vnpay', 'chuyển khoản', 'chuyen khoan', 'cod', 'tiền mặt', 'tien mat']):
             ai_reply = (
-                "FruitFresh tích hợp 3 hình thức thanh toán an toàn và hiện đại:\n"
-                "1. Cổng thanh toán trực tuyến VNPay Sandbox: Hỗ trợ quét mã VNPAY-QR qua ứng dụng ngân hàng, thẻ ATM nội địa hoặc thẻ quốc tế Visa/Mastercard.\n"
-                "2. Chuyển khoản tự động qua mã VietQR: Hệ thống tự động sinh mã VietQR chuẩn Napas 247 kèm số tiền chính xác và mã đơn hàng định danh.\n"
-                "3. Thanh toán tiền mặt khi nhận hàng (COD): Quý khách thanh toán cho nhân viên giao hàng sau khi đã kiểm tra chất lượng sản phẩm."
+                "FruitFresh tích hợp 2 hình thức thanh toán an toàn và hiện đại:\n"
+                "1. **Cổng thanh toán trực tuyến VNPay Sandbox**: Hỗ trợ quét mã VNPAY-QR qua ứng dụng ngân hàng, thẻ ATM nội địa hoặc thẻ quốc tế Visa/Mastercard (tự động xác nhận đơn ngay khi thanh toán thành công).\n"
+                "2. **Thanh toán tiền mặt khi nhận hàng (COD)**: Quý khách kiểm tra chất lượng sản phẩm tươi ngon trước khi thanh toán tiền mặt cho nhân viên giao hàng.\n\n"
+                "🔗 [Xem Giỏ hàng](/cart/) | [Đi tới Thanh toán](/checkout/)"
+            )
+            action_html = (
+                '<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                '<a href="/cart/" class="btn btn-sm btn-outline-success rounded-pill py-1 px-2" style="font-size: 11px;">'
+                '<i class="fa-solid fa-basket-shopping me-1"></i>Xem Giỏ hàng</a>'
+                '<a href="/checkout/" class="btn btn-sm btn-success rounded-pill py-1 px-2" style="font-size: 11px;">'
+                '<i class="fa-solid fa-credit-card me-1"></i>Thanh toán ngay</a>'
+                '</div>'
             )
             intent_detected = "payment_inquiry"
 

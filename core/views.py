@@ -814,7 +814,10 @@ def api_confirm_outbound(request):
         # Trừ tồn kho lô hàng
         batch.current_quantity -= qty
         if batch.current_quantity == 0:
-            batch.status = 'exported'
+            if reason == "Xuất loại bỏ / hủy hư hỏng":
+                batch.status = 'disposed'
+            else:
+                batch.status = 'exported'
         batch.save()
 
         # Trừ tồn kho chung sản phẩm
@@ -863,18 +866,38 @@ def warehouse_import_excel(request):
             success_count = 0
             errors = []
 
+            # Đọc dòng tiêu đề để tự động ánh xạ cột (khắc phục hoàn toàn lệch cột)
+            header_row = [str(c or '').strip().lower() for c in next(sheet.iter_rows(min_row=1, max_row=1, values_only=True), [])]
+
+            def find_col(keywords, default_idx):
+                for idx, h in enumerate(header_row):
+                    if any(kw in h for kw in keywords):
+                        return idx
+                return default_idx
+
+            col_batch = find_col(['mã lô', 'batch'], 0)
+            col_fruit = find_col(['trái cây', 'sản phẩm', 'fruit', 'tên'], 1)
+            col_qty = find_col(['số lượng', 'quantity', 'qty'], 2)
+            col_supplier = find_col(['nhà cung cấp', 'supplier'], 3)
+            col_harvest = find_col(['thu hoạch', 'harvest'], 4)
+            col_expiry = find_col(['hạn', 'hsd', 'expiry'], 5)
+            col_zone = find_col(['buồng', 'kho', 'zone'], 6)
+
+            def get_cell(row, idx):
+                return row[idx] if idx < len(row) and row[idx] is not None else ''
+
             # Đọc từ dòng 2 (bỏ qua header)
             for row_idx, row in enumerate(sheet.iter_rows(min_row=2, values_only=True), start=2):
                 if not any(row):  # Bỏ qua dòng trống
                     continue
 
-                batch_code = str(row[0] or '').strip()
-                fruit_name = str(row[1] or '').strip()
-                zone_name = str(row[2] or '').strip()
-                quantity = row[3]
-                supplier = str(row[4] or '').strip()
-                harvest_date_val = row[5]
-                expiry_date_val = row[6]
+                batch_code = str(get_cell(row, col_batch)).strip()
+                fruit_name = str(get_cell(row, col_fruit)).strip()
+                quantity = get_cell(row, col_qty)
+                supplier = str(get_cell(row, col_supplier)).strip()
+                harvest_date_val = get_cell(row, col_harvest)
+                expiry_date_val = get_cell(row, col_expiry)
+                zone_name = str(get_cell(row, col_zone)).strip()
 
                 if not batch_code or not fruit_name or not quantity or not expiry_date_val:
                     errors.append(f"Dòng {row_idx}: Thiếu các trường bắt buộc (Mã lô, Tên trái cây, Số lượng hoặc HSD).")
