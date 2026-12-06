@@ -19,6 +19,9 @@ DEBUG = True
 ALLOWED_HOSTS = ['*']
 
 CSRF_TRUSTED_ORIGINS = [
+    'http://172.197.176.99',
+    'https://172.197.176.99',
+    'http://172.197.176.99:8000',
     'https://tiendat-fruit-iot.loca.lt',
     'http://tiendat-fruit-iot.loca.lt',
     'https://*.loca.lt',
@@ -80,20 +83,42 @@ TEMPLATES = [
 WSGI_APPLICATION = "fruit_warehouse.wsgi.application"
 ASGI_APPLICATION = "fruit_warehouse.asgi.application"
 
-# Database Configuration: Microsoft SQL Server
-DATABASES = {
-    "default": {
-        "ENGINE": "mssql",
-        "NAME": "FruitWarehouseDB",
-        "HOST": "localhost",
-        "USER": "",
-        "PASSWORD": "",
-        "OPTIONS": {
-            "driver": "ODBC Driver 17 for SQL Server",
-            "trusted_connection": "yes",
-        },
+# Database Configuration: Microsoft SQL Server (Tự động hỗ trợ cả Windows Local & Ubuntu Linux VPS)
+_DB_USER = os.environ.get("DB_USER", "").strip()
+_DB_PASSWORD = os.environ.get("DB_PASSWORD", "").strip()
+_DB_HOST = os.environ.get("DB_HOST", "localhost").strip()
+_DB_PORT = os.environ.get("DB_PORT", "").strip()
+_DB_NAME = os.environ.get("DB_NAME", "FruitWarehouseDB").strip()
+
+if _DB_USER:
+    DATABASES = {
+        "default": {
+            "ENGINE": "mssql",
+            "NAME": _DB_NAME,
+            "HOST": _DB_HOST,
+            "PORT": _DB_PORT or "1433",
+            "USER": _DB_USER,
+            "PASSWORD": _DB_PASSWORD,
+            "OPTIONS": {
+                "driver": os.environ.get("DB_DRIVER", "ODBC Driver 18 for SQL Server"),
+                "extra_params": "TrustServerCertificate=yes;",
+            },
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "mssql",
+            "NAME": _DB_NAME,
+            "HOST": _DB_HOST,
+            "USER": "",
+            "PASSWORD": "",
+            "OPTIONS": {
+                "driver": os.environ.get("DB_DRIVER", "ODBC Driver 17 for SQL Server"),
+                "trusted_connection": "yes",
+            },
+        }
+    }
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -111,6 +136,7 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Media files (Uploaded images, QR codes, Excel files)
 MEDIA_URL = "/media/"
@@ -199,8 +225,8 @@ VNPAY = {
     'TMN_CODE': os.environ.get('VNPAY_TMN_CODE', 'FHXISUCD'),
     'HASH_SECRET': os.environ.get('VNPAY_HASH_SECRET', 'MSYNDNHTWMWQNKFQIOYEKSTQBFSWRFIH'),
     'URL': 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
-    'RETURN_URL': 'http://127.0.0.1:8000/payment/vnpay-return/',
-    'IPN_URL': 'http://127.0.0.1:8000/payment/vnpay-ipn/',
+    'RETURN_URL': os.environ.get('VNPAY_RETURN_URL', 'http://127.0.0.1:8000/payment/vnpay-return/'),
+    'IPN_URL': os.environ.get('VNPAY_IPN_URL', 'http://127.0.0.1:8000/payment/vnpay-ipn/'),
 }
 
 # ===========================================================
