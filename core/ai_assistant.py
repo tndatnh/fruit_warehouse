@@ -41,82 +41,305 @@ def remove_accents(input_str):
     return s2.replace('đ', 'd').replace('Đ', 'D').lower()
 
 
+def has_vietnamese_accents(text):
+    """Kiểm tra xem người dùng có gõ tiếng Việt có dấu hay không."""
+    if not text:
+        return False
+    return text.lower() != remove_accents(text)
+
+
+def has_phrase(text_lower, text_no_accent, phrases, strict_accent_phrases=None):
+    """
+    Khớp từ/cụm từ theo ranh giới từ (whole-word boundary) để tránh bắt nhầm chuỗi con
+    (ví dụ: 'om' không bắt nhầm 'chôm chôm'/'hôm nay', 'hi' không bắt nhầm 'thịt', 'cam' không bắt nhầm 'cảm ơn').
+    """
+    is_accented = text_lower != text_no_accent
+    strict_set = set(strict_accent_phrases or [])
+    for p in phrases:
+        p_low = p.lower()
+        pat = rf'(?<!\w){re.escape(p_low)}(?!\w)'
+        if re.search(pat, text_lower):
+            return p
+        # Nếu từ nằm trong strict_set (dễ nhầm dấu như 'chao'/'cháo', 'no'/'nó', 'be'/'bé', 'om'/'ốm'):
+        # chỉ so khớp không dấu khi câu người dùng hoàn toàn không gõ dấu tiếng Việt.
+        p_no = remove_accents(p_low)
+        if p_no:
+            if p_no in strict_set:
+                if not is_accented and re.search(rf'(?<!\w){re.escape(p_no)}(?!\w)', text_no_accent):
+                    return p
+            elif not is_accented or ' ' in p_no or len(p_no) >= 5:
+                if re.search(rf'(?<!\w){re.escape(p_no)}(?!\w)', text_no_accent):
+                    return p
+    return None
+
+
 def parse_quantity_vietnamese(text):
     """
     Bóc tách số lượng đặt hàng từ ngôn ngữ tự nhiên tiếng Việt.
-    Hỗ trợ chữ số nguyên, số thập phân và từ đếm tiếng Việt.
-    Trả về: (int_quantity, bool_has_explicit_quantity)
+    Hỗ trợ chữ số nguyên, số thập phân, phát hiện số âm / số 0 bất hợp lệ và từ đếm tiếng Việt.
+    Trả về: (int_quantity, bool_has_explicit_quantity, bool_is_invalid_number)
     """
     word_to_num = {
         'nửa': 1, 'nua': 1, 'mot': 1, 'một': 1, 'hai': 2, 'ba': 3, 'bốn': 4, 'bon': 4, 'tư': 4,
         'năm': 5, 'nam': 5, 'sáu': 6, 'sau': 6, 'bảy': 7, 'bay': 7, 'tám': 8, 'tam': 8,
         'chín': 9, 'chin': 9, 'mười': 10, 'muoi': 10, 'chục': 10, 'chuc': 10
     }
-    
-    # 1. Tìm số kèm đơn vị hoặc đứng sau các từ hành động mua/thêm
-    num_match = re.search(r'(\d+(?:[\.,]\d+)?)\s*(kg|kí|ký|cân|hộp|hop|quả|qua|trái|trai|lạng|lang)?', text.lower())
+
+    # 0. Bắt số âm hoặc số 0 đi kèm hành động mua/đơn vị (vd: "mua -2 kg táo", "thêm 0 kg xoài")
+    neg_or_zero = re.search(
+        r'(?:^|\s)(-\d+(?:[\.,]\d+)?|0)\s*(kg|kí|ký|cân|hộp|hop|quả|qua|trái|trai|lạng|lang|táo|xoài|nho|cam|bưởi|dưa)?(?=\s|$)',
+        text.lower()
+    )
+    if neg_or_zero:
+        try:
+            raw_v = float(neg_or_zero.group(1).replace(',', '.'))
+            if raw_v <= 0:
+                return 0, True, True
+        except ValueError:
+            pass
+
+    # 1. Tìm số dương kèm đơn vị hoặc đứng sau các từ hành động mua/thêm
+    num_match = re.search(r'(?<!\w)(\d+(?:[\.,]\d+)?)\s*(kg|kí|ký|cân|hộp|hop|quả|qua|trái|trai|lạng|lang)?(?!\w)', text.lower())
     if num_match:
         val_str = num_match.group(1).replace(',', '.')
-        unit_str = num_match.group(2)
         try:
             val = float(val_str)
-            # Nếu có đơn vị hoặc có con số rõ ràng
-            return max(1, int(round(val))), True
+            if val <= 0:
+                return 0, True, True
+            return max(1, int(round(val))), True, False
         except ValueError:
             pass
 
     text_no_accent = remove_accents(text)
     for word, val in word_to_num.items():
         if re.search(rf'\b{word}\s*(kg|ki|ky|can|hop|qua|trai|lang)\b', text_no_accent):
-            return val, True
+            return val, True, False
         if re.search(rf'\b(mua|them|lay|dat)\s+{word}\b', text_no_accent):
-            return val, True
+            return val, True, False
 
-    return 1, False
+    return 1, False, False
+
+
+# Danh mục các biến thể trái cây khác (cùng họ nhưng cửa hàng KHÔNG bán dòng biến thể đó)
+UNAVAILABLE_FRUIT_VARIANTS = [
+    # (display_name, keywords, similar_db_hint)
+    ("Táo xanh", ["táo xanh", "tao xanh", "táo granny smith"], "Táo"),
+    ("Táo tàu / Táo đỏ khô", ["táo tàu", "tao tau", "táo đỏ khô", "tao do kho", "táo mèo", "tao meo"], "Táo"),
+    ("Táo Fuji / Táo Rockit", ["táo fuji", "tao fuji", "táo rockit", "tao rockit", "táo gala", "tao gala"], "Táo"),
+    ("Xoài Thái / Xoài Keo / Xoài Tượng", ["xoài thái", "xoai thai", "xoài keo", "xoai keo", "xoài tượng", "xoai tuong", "xoài xanh", "xoai xanh", "xoài non", "xoai non"], "Xoài"),
+    ("Nho đen / Nho đỏ / Nho Mỹ", ["nho đen", "nho den", "nho đỏ", "nho do", "nho mỹ", "nho my", "nho kẹo", "nho keo", "nho ninh thuận", "nho ninh thuan"], "Nho"),
+    ("Cam vàng Úc / Cam Mỹ / Cam Canh", ["cam vàng", "cam vang", "cam úc", "cam uc", "cam mỹ", "cam my", "cam canh", "cam xoàn", "cam xoan", "cam vinh"], "Cam"),
+    ("Bưởi Năm Roi / Bưởi Diễn", ["bưởi năm roi", "buoi nam roi", "bưởi diễn", "buoi dien", "bưởi phúc trạch", "buoi phuc trach"], "Bưởi"),
+    ("Dưa lưới / Dưa lê / Dưa gang", ["dưa lưới", "dua luoi", "dưa lê", "dua le", "dưa gang", "dua gang", "dưa bở", "dua bo", "dưa hoàng kim", "dua hoang kim"], "Dưa Hấu"),
+]
+
+# Danh mục các loại trái cây phổ biến KHÔNG nằm trong cửa hàng (tự động loại trừ nếu sau này Admin thêm vào DB)
+UNAVAILABLE_FRUITS_CATALOG = [
+    ("Sầu riêng", ["sầu riêng", "sau rieng", "durian"]),
+    ("Dâu tây", ["dâu tây", "dau tay", "strawberry"]),
+    ("Chuối", ["chuối", "chuoi", "banana"]),
+    ("Mít", ["mít", "mit thai", "mit to nu", "trái mít", "trai mit", "quả mít", "qua mit", "jackfruit"]),
+    ("Măng cụt", ["măng cụt", "mang cut", "mangosteen"]),
+    ("Chôm chôm", ["chôm chôm", "chom chom", "rambutan"]),
+    ("Ổi", ["ổi", "trái ổi", "trai oi", "quả ổi", "qua oi", "ổi nữ hoàng", "oi nu hoang", "ổi ruby", "oi ruby", "guava"]),
+    ("Thanh long", ["thanh long", "dragon fruit"]),
+    ("Bơ", ["quả bơ", "qua bo", "trái bơ", "trai bo", "bơ sáp", "bo sap", "bơ 034", "bo 034", "mua bơ", "bán bơ", "avocado"]),
+    ("Cherry / Anh đào", ["cherry", "anh đào", "anh dao", "sơ ri", "so ri"]),
+    ("Kiwi", ["kiwi"]),
+    ("Lê", ["quả lê", "qua le", "trái lê", "trai le", "lê hàn quốc", "le han quoc", "lê đường", "le duong", "mua lê", "bán lê", "pear"]),
+    ("Đào", ["quả đào", "qua dao", "trái đào", "trai dao", "đào tiên", "dao tien", "đào giòn", "dao gion", "mua đào", "bán đào", "peach"]),
+    ("Nhãn", ["nhãn", "nhãn lồng", "nhan long", "nhãn xuồng", "nhan xuong", "trái nhãn", "trai nhan", "longan"]),
+    ("Vải thiều", ["vải thiều", "vai thieu", "quả vải", "qua vai", "trái vải", "trai vai", "mua vải", "bán vải", "lychee"]),
+    ("Dừa", ["dừa", "dừa xiêm", "dua xiem", "nước dừa", "nuoc dua", "trái dừa", "trai dua", "quả dừa", "qua dua", "coconut"]),
+    ("Mận", ["mận", "mận hậu", "man hau", "mận bắc", "man bac", "mận an phước", "man an phuoc", "roi đỏ", "plum"]),
+    ("Khế", ["khế", "quả khế", "qua khe", "trái khế", "trai khe", "starfruit"]),
+    ("Chanh / Chanh dây", ["chanh dây", "chanh day", "chanh leo", "chanh tươi", "chanh tuoi", "chanh không hạt", "chanh khong hat", "lemon", "passion fruit"]),
+    ("Đu đủ", ["đu đủ", "du du", "papaya"]),
+    ("Dứa / Thơm / Khóm", ["dứa", "trái thơm", "trai thom", "quả thơm", "qua thom", "mua thơm", "bán thơm", "khóm", "trái khóm", "trai khom", "pineapple"]),
+    ("Mãng cầu / Na", ["mãng cầu", "mang cau", "quả na", "qua na", "trái na", "trai na", "na dai", "soursop"]),
+    ("Vú sữa", ["vú sữa", "vu sua"]),
+    ("Hồng xiêm / Sapoche", ["hồng xiêm", "hong xiem", "sapoche", "sa pô chê", "xa bô chê", "hồng giòn", "hong gion", "hồng đà lạt", "hong da lat"]),
+    ("Lựu", ["lựu", "lựu đỏ", "luu do", "trái lựu", "trai luu", "quả lựu", "qua luu", "pomegranate"]),
+    ("Quýt", ["quýt", "quyt", "quýt đường", "quyt duong", "quýt úc", "quyt uc", "tangerine"]),
+    ("Việt quất / Phúc bồn tử", ["việt quất", "viet quat", "blueberry", "phúc bồn tử", "phuc bon tu", "raspberry", "dâu tằm", "dau tam"]),
+    ("Cóc / Me / Sung / Bòn bon", ["quả cóc", "qua coc", "trái cóc", "trai coc", "cóc non", "coc non", "trái me", "trai me", "me thái", "me thai", "bòn bon", "bon bon", "dâu da", "dau da"]),
+    ("Mía", ["mía", "nước mía", "nuoc mia", "cây mía", "cay mia"]),
+]
+
+# Danh mục sản phẩm / chủ đề NGOÀI LĨNH VỰC (Out-of-domain Guardrails)
+OFF_DOMAIN_CATEGORIES = [
+    ("quần áo & thời trang", [
+        "quần áo", "quan ao", "áo khoác", "ao khoac", "áo thun", "ao thun", "áo sơ mi", "ao so mi",
+        "áo len", "ao len", "áo phông", "ao phong", "quần jean", "quan jean", "quần tây", "quan tay",
+        "quần short", "quan short", "quần đùi", "quan dui", "váy", "chân váy", "chan vay", "đầm",
+        "giày", "giay", "dép", "dep", "sneaker", "túi xách", "tui xach", "ba lô", "balo",
+        "mũ lưỡi trai", "nón bảo hiểm", "non bao hiem", "đồng hồ", "dong ho", "kính mát", "kinh mat",
+        "trang sức", "trang suc", "nhẫn vàng", "dây chuyền", "thời trang", "thoi trang",
+    ]),
+    ("mỹ phẩm & chăm sóc cá nhân", [
+        "mỹ phẩm", "my pham", "son môi", "son moi", "kem chống nắng", "kem chong nang",
+        "sữa rửa mặt", "sua rua mat", "nước hoa", "nuoc hoa", "dầu gội", "dau goi", "sữa tắm", "sua tam",
+        "kem dưỡng da", "kem duong da", "phấn trang điểm", "serum", "toner",
+    ]),
+    ("đồ điện tử, công nghệ & xe cộ", [
+        "điện thoại", "dien thoai", "iphone", "samsung", "xiaomi", "oppo", "ipad", "tablet",
+        "laptop", "máy tính", "may tinh", "macbook", "tai nghe", "airpods", "loa bluetooth",
+        "tivi", "máy giặt", "may giat", "máy lạnh", "may lanh", "điều hòa", "dieu hoa",
+        "xe máy", "xe may", "ô tô", "o to", "xe hơi", "xe hoi", "xe đạp", "xe dap",
+        "bàn phím", "ban phim", "chuột máy tính", "card màn hình", "play station", "ps5",
+        "mua tủ lạnh", "bán tủ lạnh", "giá tủ lạnh", "mua tu lanh", "ban tu lanh",
+    ]),
+    ("thực phẩm khác, thịt cá & đồ uống (ngoài trái cây)", [
+        "thịt bò", "thit bo", "thịt heo", "thit heo", "thịt lợn", "thit lon", "thịt gà", "thit ga",
+        "cá hồi", "ca hoi", "cá thu", "hải sản", "hai san", "tôm hùm", "tom hum", "cua biển", "mực tươi",
+        "trứng gà", "trung ga", "sữa tươi", "sua tuoi", "gạo", "gao st25", "mì gói", "mi goi", "mì tôm", "mi tom",
+        "bánh mì", "banh mi", "bánh kem", "banh kem", "pizza", "hamburger", "gà rán", "ga ran",
+        "phở bò", "pho bo", "bún bò", "bun bo", "cơm tấm", "com tam", "cơm sườn", "com suon",
+        "trà sữa", "tra sua", "cà phê", "ca phe", "coffee", "bia", "rượu", "ruou", "nước ngọt", "nuoc ngot", "coca", "pepsi",
+        "rau muống", "rau muong", "cải thảo", "cai thao", "cà rốt", "ca rot", "khoai tây", "khoai tay",
+        "hành tây", "hanh tay", "thịt nướng", "lẩu thái", "bánh tráng", "banh trang",
+    ]),
+    ("thuốc chữa bệnh & dược phẩm", [
+        "thuốc tây", "thuoc tay", "thuốc cảm", "thuoc cam", "paracetamol", "kháng sinh", "khang sinh",
+        "thuốc đau đầu", "thuoc dau dau", "thuốc ho", "thuoc ho", "mua thuốc", "ban thuoc", "bán thuốc",
+        "kê đơn thuốc", "ke don thuoc",
+    ]),
+    ("đồ dùng, sách vở, nội thất & dịch vụ khác", [
+        "sách giáo khoa", "sach giao khoa", "truyện tranh", "truyen tranh", "đồ chơi", "do choi",
+        "nội thất", "noi that", "bàn ghế", "ban ghe", "giường ngủ", "giuong ngu", "sofa",
+        "vé máy bay", "ve may bay", "đặt phòng khách sạn", "khach san", "bất động sản", "bat dong san",
+        "mua nhà", "mua đất", "thuê trọ", "thue tro", "mua vàng", "giá vàng", "gia vang",
+        "chứng khoán", "chung khoan", "cổ phiếu", "co phieu", "bitcoin", "tiền ảo", "tien ao", "xổ số", "xo so",
+    ]),
+    ("chủ đề giải trí / kiến thức ngoài phạm vi", [
+        "thời tiết hôm nay", "thoi tiet hom nay", "dự báo thời tiết", "du bao thoi tiet",
+        "kết quả bóng đá", "ket qua bong da", "world cup", "ngoại hạng anh",
+        "viết code", "viet code", "lập trình c", "lap trinh java", "giải toán", "giai toan",
+        "giải phương trình", "giai phuong trinh", "dịch tiếng anh", "dich tieng anh",
+        "làm thơ", "lam tho", "kể chuyện cười", "ke chuyen cuoi", "tử vi", "tu vi", "xem bói", "xem boi",
+        "tư vấn tình cảm", "tu van tinh cam", "người yêu", "nguoi yeu", "chính trị", "chinh tri",
+    ]),
+]
+
+
+def detect_unavailable_fruit(user_message, fruits):
+    """
+    Kiểm tra xem người dùng có đang hỏi loại trái cây KHÔNG nằm trong danh mục bán hàng hiện tại hay không.
+    Tự động đối chiếu với bảng Fruit trong CSDL để nếu Admin bổ sung sản phẩm mới thì hệ thống tự nhận diện.
+    Trả về: (display_name, similar_fruit_or_None) hoặc (None, None).
+    """
+    msg_low = user_message.lower()
+    msg_no = remove_accents(user_message)
+    is_accented = has_vietnamese_accents(user_message)
+    active_names_no = [remove_accents(f.name) for f in fruits]
+
+    # 1. Kiểm tra biến thể trái cây khác (vd: táo xanh, xoài thái, nho đen...)
+    for disp_name, kws, similar_hint in UNAVAILABLE_FRUIT_VARIANTS:
+        matched_kw = has_phrase(msg_low, msg_no, kws)
+        if matched_kw:
+            # Nếu trong DB thật sự có biến thể này thì không chặn
+            kw_no = remove_accents(matched_kw)
+            if any(kw_no in db_name for db_name in active_names_no):
+                return None, None
+            similar_fruit = next((f for f in fruits if remove_accents(similar_hint) in remove_accents(f.name)), None)
+            return disp_name, similar_fruit
+
+    # 2. Kiểm tra các loại trái cây phổ biến khác không bán tại cửa hàng
+    # Từ 1 âm tiết dễ nhầm dấu chỉ khớp khi có dấu (trừ khi toàn bộ câu không dấu)
+    ambiguous_1word = {'bo', 'le', 'dao', 'nhan', 'vai', 'oi', 'man', 'dua', 'me', 'coc', 'luu', 'na', 'khe', 'mia', 'mit', 'quyt', 'chanh'}
+    for disp_name, kws in UNAVAILABLE_FRUITS_CATALOG:
+        for kw in kws:
+            kw_low = kw.lower()
+            kw_no = remove_accents(kw_low)
+            found = False
+            if re.search(rf'(?<!\w){re.escape(kw_low)}(?!\w)', msg_low):
+                found = True
+            elif not is_accented and kw_no not in ambiguous_1word:
+                if re.search(rf'(?<!\w){re.escape(kw_no)}(?!\w)', msg_no):
+                    found = True
+            elif not is_accented and kw_no in ambiguous_1word:
+                # Nếu câu không dấu và dùng từ 1 âm tiết, yêu cầu đi kèm từ ngữ cảnh mua/bán/trái cây
+                if re.search(rf'(?:mua|ban|co|them|dat|gia|trai|qua|kg|ki|ky)\s+{re.escape(kw_no)}(?!\w)', msg_no):
+                    found = True
+
+            if found:
+                # Đối chiếu động với DB theo ranh giới từ (whole-word) để 'oi' không khớp nhầm 'buoi'
+                if any(re.search(rf'(?<!\w){re.escape(kw_no)}(?!\w)', db_name) for db_name in active_names_no):
+                    return None, None
+                return disp_name, None
+
+    return None, None
+
+
+def detect_off_domain_request(user_message):
+    """Phát hiện yêu cầu ngoài lĩnh vực (quần áo, đồ điện tử, thịt cá, thời tiết, giải toán...)."""
+    msg_low = user_message.lower()
+    msg_no = remove_accents(user_message)
+    for cat_label, kws in OFF_DOMAIN_CATEGORIES:
+        matched = has_phrase(msg_low, msg_no, kws, strict_accent_phrases={'vay', 'dam', 'dep', 'gao', 'bia', 'ruou'})
+        if matched:
+            return cat_label, matched
+    return None, None
 
 
 def get_fruit_keywords(fruit):
-    """Trích xuất bộ từ khóa đại diện chuẩn cho từng loại quả (có dấu và không dấu)."""
+    """Trích xuất bộ từ khóa đại diện chuẩn cho từng loại quả (tách riêng có dấu & không dấu)."""
     name_lower = fruit.name.lower()
     name_clean = re.sub(r'\(.*?\)', '', name_lower).strip()
     slug_words = fruit.slug.replace('-', ' ')
-    
-    keywords = [
-        name_lower,
-        name_clean,
-        slug_words,
-        remove_accents(name_lower),
-        remove_accents(name_clean),
-        remove_accents(slug_words),
-    ]
+
+    accented_kws = [name_lower, name_clean]
+    unaccented_kws = [slug_words, remove_accents(name_lower), remove_accents(name_clean)]
 
     if 'envy' in name_lower:
-        keywords.extend(['táo envy', 'tao envy', 'táo mỹ', 'tao my', 'táo đỏ', 'tao do', 'envy', 'táo', 'tao'])
+        accented_kws.extend(['táo envy', 'táo mỹ', 'táo đỏ', 'envy', 'táo'])
+        unaccented_kws.extend(['tao envy', 'tao my', 'tao do', 'envy', 'tao'])
     elif 'mẫu đơn' in name_lower or 'muscat' in name_lower:
-        keywords.extend(['nho mẫu đơn', 'nho mau don', 'nho xanh', 'nho nhật', 'nho nhat', 'muscat', 'nho'])
+        accented_kws.extend(['nho mẫu đơn', 'nho xanh', 'nho nhật', 'muscat', 'nho'])
+        unaccented_kws.extend(['nho mau don', 'nho xanh', 'nho nhat', 'muscat', 'nho'])
     elif 'da xanh' in name_lower or 'bưởi' in name_lower:
-        keywords.extend(['bưởi da xanh', 'buoi da xanh', 'bưởi bến tre', 'buoi ben tre', 'bưởi', 'buoi'])
+        accented_kws.extend(['bưởi da xanh', 'bưởi bến tre', 'bưởi'])
+        unaccented_kws.extend(['buoi da xanh', 'buoi ben tre', 'buoi'])
     elif 'cát hòa lộc' in name_lower or 'xoài' in name_lower:
-        keywords.extend(['xoài cát hòa lộc', 'xoai cat hoa loc', 'xoài cát', 'xoai cat', 'xoài chín', 'xoai chin', 'xoài', 'xoai'])
+        accented_kws.extend(['xoài cát hòa lộc', 'xoài cát', 'xoài chín', 'xoài'])
+        unaccented_kws.extend(['xoai cat hoa loc', 'xoai cat', 'xoai chin', 'xoai'])
     elif 'cam sành' in name_lower or 'cam' in name_lower:
-        keywords.extend(['cam sành hàm yên', 'cam sanh ham yen', 'cam sành', 'cam sanh', 'cam vắt', 'cam vat', 'cam'])
+        accented_kws.extend(['cam sành hàm yên', 'cam sành', 'cam vắt', 'cam'])
+        unaccented_kws.extend(['cam sanh ham yen', 'cam sanh', 'cam vat', 'cam'])
     elif 'dưa hấu' in name_lower or 'mặt trời đỏ' in name_lower:
-        keywords.extend(['dưa hấu không hạt', 'dua hau khong hat', 'dưa hấu mặt trời đỏ', 'dưa hấu', 'dua hau', 'dưa đỏ', 'dua do'])
+        accented_kws.extend(['dưa hấu không hạt', 'dưa hấu mặt trời đỏ', 'dưa hấu', 'dưa đỏ'])
+        unaccented_kws.extend(['dua hau khong hat', 'dua hau mat troi do', 'dua hau', 'dua do'])
 
-    return list(dict.fromkeys([k for k in keywords if k]))
+    return (
+        list(dict.fromkeys([k for k in accented_kws if k])),
+        list(dict.fromkeys([k for k in unaccented_kws if k])),
+    )
 
 
 def find_fruit_in_text(text, fruits):
-    """Tìm đối tượng Fruit xuất hiện trong chuỗi văn bản."""
+    """
+    Tìm đối tượng Fruit xuất hiện trong chuỗi văn bản.
+    Tránh bắt nhầm khi gõ có dấu (ví dụ: 'cảm ơn' / 'cảm biến' không bao giờ bị khớp thành 'cam',
+    'tạo đơn' không bị khớp thành 'táo').
+    """
     text_lower = text.lower()
     text_no_accent = remove_accents(text)
-    
+    is_accented = has_vietnamese_accents(text)
+
     for fruit in fruits:
-        fruit_kws = get_fruit_keywords(fruit)
-        for kw in fruit_kws:
-            pattern = rf'(?<!\w){re.escape(kw)}(?!\w)'
-            if re.search(pattern, text_lower) or re.search(pattern, text_no_accent):
+        accented_kws, unaccented_kws = get_fruit_keywords(fruit)
+        for kw in accented_kws:
+            if re.search(rf'(?<!\w){re.escape(kw)}(?!\w)', text_lower):
                 return fruit
+        if not is_accented:
+            for kw in unaccented_kws:
+                # Tránh 'cam on' / 'cam bien' / 'tao don' ngay cả khi gõ không dấu
+                if kw == 'cam' and re.search(r'\bcam\s+(?:on|bien|ket|giac|cum|lanh)\b', text_no_accent):
+                    continue
+                if kw == 'tao' and re.search(r'\btao\s+(?:don|moi|ra|tai|khoan|cam)\b', text_no_accent):
+                    continue
+                if re.search(rf'(?<!\w){re.escape(kw)}(?!\w)', text_no_accent):
+                    return fruit
     return None
 
 
@@ -617,8 +840,69 @@ def process_ai_chat(user, session_id, user_message, request=None):
             intent_detected = "batch_lookup_restricted"
 
     # =========================================================================
-    # GÓI B - TẦNG 3: NGỮ CẢNH ĐA LƯỢT & FUNCTION CALLING ĐẶT HÀNG
+    # TẦNG 1.5: KIỂM SOÁT PHẠM VI PHỤC VỤ (TRÁI CÂY KHÔNG BÁN & NGOÀI LĨNH VỰC)
     # =========================================================================
+    if not ai_reply:
+        # 1.5a Kiểm tra trái cây KHÔNG có trong danh mục cửa hàng (kể cả biến thể khác như táo xanh, nho đen...)
+        # Ngoại lệ: câu hỏi kiến thức bảo quản chung có nhắc ví dụ (vd: "tổn thương lạnh ở xoài, chuối")
+        is_post_harvest_theory = any(
+            k in msg_lower or k in msg_no_accent
+            for k in ['tổn thương lạnh', 'ton thuong lanh', 'chilling injury', 'ethylene', 'etylen']
+        )
+        unavail_name, similar_fruit = detect_unavailable_fruit(user_message, fruits)
+        if unavail_name and not is_post_harvest_theory:
+            available_list = [f for f in fruits if f.stock > 0] or fruits
+            if similar_fruit:
+                f_url = f"/?q={quote_plus(similar_fruit.name)}"
+                ai_reply = (
+                    f"Xin lỗi quý khách, hiện tại cửa hàng **FruitFresh chưa kinh doanh {unavail_name}**.\n\n"
+                    f"Tuy nhiên, chúng tôi đang có sẵn dòng sản phẩm cùng nhóm rất được ưa chuộng:\n"
+                    f"• **{similar_fruit.name}**: {int(similar_fruit.price):,} VNĐ/{similar_fruit.unit} "
+                    f"(Còn: {similar_fruit.stock} {similar_fruit.unit}) — [Xem chi tiết]({f_url})\n\n"
+                    f"Quý khách có muốn tham khảo thêm thông tin hoặc đặt thử **{similar_fruit.name}** không?"
+                )
+                action_html = build_fruit_action_buttons(similar_fruit)
+            else:
+                lines = [
+                    f"Xin lỗi quý khách, hiện tại cửa hàng **FruitFresh không bán {unavail_name}**.\n",
+                    "Hiện hệ thống đang chuyên cung cấp các dòng trái cây tươi tuyển chọn bảo quản chuỗi lạnh IoT sau:"
+                ]
+                for f in available_list:
+                    f_url = f"/?q={quote_plus(f.name)}"
+                    lines.append(
+                        f"• **{f.name}**: {int(f.price):,} VNĐ/{f.unit} | Còn: {f.stock} {f.unit} — [Xem chi tiết]({f_url})"
+                    )
+                lines.append("\nQuý khách có muốn tôi tư vấn hoặc đặt nhanh một trong các loại trái cây trên không?")
+                ai_reply = "\n".join(lines)
+                action_html = (
+                    '<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                    '<a href="/" class="btn btn-sm btn-outline-success rounded-pill py-1 px-3" style="font-size: 11px;">'
+                    '<i class="fa-solid fa-store me-1"></i>Xem Toàn Bộ Cửa Hàng</a>'
+                    '</div>'
+                )
+            intent_detected = "unavailable_fruit"
+
+        # 1.5b Kiểm tra câu hỏi / vật phẩm NGOÀI LĨNH VỰC (quần áo, đồ điện tử, thịt cá, thời tiết, giải toán...)
+        if not ai_reply:
+            off_cat, _off_kw = detect_off_domain_request(user_message)
+            if off_cat:
+                ai_reply = (
+                    f"Xin lỗi quý khách, tôi là Trợ lý AI chuyên trách của hệ thống **FruitFresh**, "
+                    f"hiện **không phục vụ** yêu cầu liên quan đến **{off_cat}**.\n\n"
+                    "Tôi chỉ hỗ trợ các nội dung thuộc phạm vi cửa hàng trái cây & kho lạnh thông minh:\n"
+                    "• 🍎 Tra cứu bảng giá, tồn kho và đặt mua các loại trái cây tươi tại cửa hàng\n"
+                    "• 🥗 Tư vấn dinh dưỡng trái cây (trẻ em, mẹ bầu, tiểu đường, giảm cân, tim mạch)\n"
+                    "• ❄️ Hướng dẫn bảo quản trái cây & theo dõi nhiệt độ kho lạnh IoT thời gian thực\n"
+                    "• 📦 Tra cứu đơn hàng cá nhân, chính sách giao nhận và thanh toán\n\n"
+                    "Quý khách có cần tôi hỗ trợ chọn loại trái cây tươi ngon nào hôm nay không?"
+                )
+                action_html = (
+                    '<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                    '<a href="/" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-2" style="font-size: 11px;">'
+                    '<i class="fa-solid fa-store me-1"></i>Xem Cửa Hàng Trái Cây</a>'
+                    '</div>'
+                )
+                intent_detected = "off_domain_refusal"
 
     # =========================================================================
     # GÓI B - TẦNG 3: NGỮ CẢNH ĐA LƯỢT & FUNCTION CALLING ĐẶT HÀNG
@@ -629,8 +913,8 @@ def process_ai_chat(user, session_id, user_message, request=None):
         'không muốn mua', 'khong muon mua', 'không mua', 'khong mua', 'thôi không mua', 'thoi khong mua',
         'hủy mua', 'huy mua', 'đừng thêm', 'dung them', 'không lấy', 'khong lay', 'không đặt', 'khong dat'
     ]
-    is_negative_order = any(neg in msg_lower or neg in msg_no_accent for neg in negative_order_triggers)
-    if is_negative_order:
+    is_negative_order = bool(has_phrase(msg_lower, msg_no_accent, negative_order_triggers))
+    if not ai_reply and is_negative_order:
         matched_fruit = find_fruit_in_text(user_message, fruits) or get_last_context_fruit(session_id, fruits)
         fruit_name = matched_fruit.name if matched_fruit else "sản phẩm"
         ai_reply = (
@@ -640,35 +924,42 @@ def process_ai_chat(user, session_id, user_message, request=None):
         intent_detected = "order_cancelled_or_declined"
 
     order_triggers = [
-        'mua', 'them', 'thêm', 'cho tôi', 'cho toi', 'lấy', 'lay', 'đặt', 'dat',
-        'order', 'bỏ vào giỏ', 'bo vao gio', 'thêm vào giỏ', 'them vao gio',
-        'cho 1', 'cho 2', 'cho 3', 'cho 4', 'cho 5', 'gửi 1', 'gui 1', 'mua giúp', 'mua giup'
+        'mua', 'thêm', 'cho tôi', 'lấy', 'đặt hàng', 'đặt mua', 'đặt giúp', 'đặt cho',
+        'order', 'bỏ vào giỏ', 'thêm vào giỏ', 'vào giỏ hàng', 'vào giỏ',
+        'cho 1', 'cho 2', 'cho 3', 'cho 4', 'cho 5', 'gửi 1', 'mua giúp', 'lấy giúp'
     ]
     pronoun_triggers = [
-        'nó', 'no', 'loại đó', 'loai do', 'trái đó', 'trai do', 'quả này', 'qua nay',
-        'thứ này', 'thu nay', 'sản phẩm này', 'san pham nay', 'loại vừa rồi', 'loai vua roi',
-        'quả đấy', 'qua day', 'thêm tiếp', 'them tiep', 'lấy tiếp', 'lay tiep', 'mua tiếp'
+        'nó', 'loại đó', 'trái đó', 'quả đó', 'quả này', 'trái này',
+        'thứ này', 'sản phẩm này', 'loại vừa rồi', 'quả đấy',
+        'thêm tiếp', 'lấy tiếp', 'mua tiếp', 'thêm nữa', 'mua thêm', 'lấy thêm'
     ]
 
     # Kiểm tra xem có đang tìm kiếm/tư vấn tiêu chí (ví dụ: "mua táo ít ngọt", "mua loại nào rẻ") hay không
-    preference_keywords = ['ít ngọt', 'it ngot', 'ít đường', 'it duong', 'ngọt không', 'rẻ hơn', 'loại nào', 'chưa biết']
-    has_preference = any(pk in msg_lower or pk in msg_no_accent for pk in preference_keywords)
+    preference_keywords = ['ít ngọt', 'ít đường', 'ngọt không', 'rẻ hơn', 'rẻ nhất', 'đắt nhất', 'loại nào', 'chưa biết', 'nên mua', 'nên chọn']
+    has_preference = bool(has_phrase(msg_lower, msg_no_accent, preference_keywords))
 
-    is_buying = any(t in msg_lower or t in msg_no_accent for t in order_triggers) and not is_negative_order
-    has_pronoun = any(p in msg_lower or p in msg_no_accent for p in pronoun_triggers)
+    is_buying = bool(has_phrase(msg_lower, msg_no_accent, order_triggers, strict_accent_phrases={'them', 'lay'})) and not is_negative_order
+    has_pronoun = bool(has_phrase(msg_lower, msg_no_accent, pronoun_triggers, strict_accent_phrases={'no'}))
 
     if not ai_reply and (is_buying or has_pronoun):
         # 1. Tìm quả trực tiếp trong câu hiện tại
         matched_fruit = find_fruit_in_text(user_message, fruits)
 
-        # 2. Nếu không tìm thấy nhưng có đại từ thay thế -> Lục lại ngữ cảnh câu trước (Multi-turn Memory)
-        if not matched_fruit and (has_pronoun or is_buying):
+        # 2. Chỉ lục lại ngữ cảnh câu trước khi người dùng THẬT SỰ dùng đại từ thay thế / cụm mua tiếp
+        if not matched_fruit and has_pronoun:
             matched_fruit = get_last_context_fruit(session_id, fruits)
 
-        qty, has_explicit_qty = parse_quantity_vietnamese(user_message)
+        qty, has_explicit_qty, is_invalid_qty = parse_quantity_vietnamese(user_message)
 
+        # Chặn số lượng âm hoặc bằng 0 (vd: "mua 0 kg táo", "mua -3 kg xoài")
+        if is_buying and is_invalid_qty:
+            ai_reply = (
+                "Xin lỗi quý khách, số lượng đặt hàng phải là **số nguyên dương lớn hơn 0** (ví dụ: 1 kg, 2 hộp...).\n"
+                "Vui lòng nhập lại số lượng hợp lệ để tôi thêm vào giỏ hàng giúp quý khách nhé!"
+            )
+            intent_detected = "invalid_order_quantity"
         # Nếu người dùng nói "mua táo ít ngọt" nhưng chưa có số lượng rõ ràng và có tiêu chí hỏi -> nhường cho tầng tư vấn/so sánh
-        if matched_fruit and has_preference and not has_explicit_qty:
+        elif matched_fruit and has_preference and not has_explicit_qty:
             pass
         elif matched_fruit and is_buying:
             success, total_count, actual_qty, is_capped, is_out_of_stock = execute_add_to_cart(
@@ -694,7 +985,6 @@ def process_ai_chat(user, session_id, user_message, request=None):
                 new_cart_count = total_count
                 intent_detected = "order_add_to_cart_capped"
             elif not success:
-                # Trường hợp khách vãng lai hoặc chưa có phiên giỏ hàng ghi nhận
                 ai_reply = (
                     f"Tôi đã ghi nhận yêu cầu chọn mua {qty} {matched_fruit.unit} {matched_fruit.name}. "
                     f"Đơn giá: {int(matched_fruit.price):,} VNĐ/{matched_fruit.unit}. "
@@ -732,6 +1022,30 @@ def process_ai_chat(user, session_id, user_message, request=None):
                 f'</button>'
                 f'</div>'
             )
+        elif not matched_fruit and is_buying and not has_preference:
+            # Khách nói muốn mua nhưng không nêu tên loại quả có trong danh mục (hoặc nói chung "mua trái cây")
+            if any(k in msg_lower or k in msg_no_accent for k in ['trái cây', 'trai cay', 'hoa quả', 'hoa qua', 'đặt hàng', 'dat hang', 'giỏ hàng', 'gio hang']):
+                lines = ["Dạ, hiện FruitFresh đang có sẵn các loại trái cây tươi sau để quý khách chọn mua:"]
+                for f in fruits:
+                    lines.append(f"• **{f.name}**: {int(f.price):,} VNĐ/{f.unit} (Còn: {f.stock} {f.unit})")
+                lines.append("\nQuý khách muốn đặt loại nào? (Ví dụ: *'Thêm 2 kg Táo Envy vào giỏ'* hoặc *'Mua 1 hộp Nho Mẫu Đơn'*)")
+                ai_reply = "\n".join(lines)
+                intent_detected = "order_clarification_needed"
+            else:
+                # Khách đòi mua một vật phẩm lạ không có trong từ điển và cũng không phải trái cây cửa hàng bán
+                ai_reply = (
+                    "Xin lỗi quý khách, sản phẩm quý khách vừa nhắc tới **không có trong danh mục kinh doanh** của cửa hàng **FruitFresh**.\n\n"
+                    "Hiện chúng tôi chỉ cung cấp các dòng trái cây tươi bảo quản chuỗi lạnh IoT gồm: "
+                    + ", ".join(f"**{f.name}**" for f in fruits)
+                    + ".\n\nQuý khách có muốn xem bảng giá hoặc đặt mua một trong các loại trái cây trên không?"
+                )
+                action_html = (
+                    '<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                    '<a href="/" class="btn btn-sm btn-outline-success rounded-pill py-1 px-3" style="font-size: 11px;">'
+                    '<i class="fa-solid fa-store me-1"></i>Xem Danh Mục Trái Cây</a>'
+                    '</div>'
+                )
+                intent_detected = "unknown_product_refusal"
 
     # =========================================================================
     # TẦNG 4: GIÁM SÁT KHO LẠNH IOT THỜI GIAN THỰC (RAG IOT SUBSYSTEM)
@@ -903,13 +1217,11 @@ def process_ai_chat(user, session_id, user_message, request=None):
             )
             intent_detected = "nutrition_weight_loss"
 
-        # c. Trẻ em (Child Nutrition) - tách riêng khỏi mẹ bầu để xử lý đúng
-        elif any(k in msg_lower or k in msg_no_accent for k in [
-            'trẻ con', 'tre con', 'trẻ nhỏ', 'tre nho', 'trẻ em', 'tre em',
-            'bé', 'be ', 'em bé', 'em be', 'con nít', 'con nit', 'con nhỏ', 'con nho',
-            'bé nhà', 'be nha', 'em nhỏ', 'em nho', 'phù hợp trẻ', 'phu hop tre',
-            'cho bé', 'cho be', 'cho trẻ', 'cho tre', 'tuổi', 'tuoi',
-        ]):
+        # c. Trẻ em (Child Nutrition) - dùng whole-word để không bắt nhầm 'bé' trong 'bên'/'bệnh'
+        elif has_phrase(msg_lower, msg_no_accent, [
+            'trẻ con', 'trẻ nhỏ', 'trẻ em', 'em bé', 'con nít', 'con nhỏ',
+            'bé nhà', 'em nhỏ', 'phù hợp trẻ', 'cho bé', 'cho trẻ', 'bé ăn', 'trẻ ăn',
+        ], strict_accent_phrases={'be'}):
             ai_reply = (
                 "Dưới đây là các loại trái cây phù hợp và tốt cho trẻ em tại FruitFresh:\n\n"
                 "1. 🍎 Táo Envy Mỹ (Size 30): Giàu chất xơ Pectin giúp hệ tiêu hóa trẻ hoạt động tốt, "
@@ -957,8 +1269,11 @@ def process_ai_chat(user, session_id, user_message, request=None):
                 action_html = build_fruit_action_buttons(grape_fruit)
             intent_detected = "nutrition_cardio"
 
-        # e. Tăng đề kháng / Đẹp da / Bổ sung Vitamin C
-        elif any(k in msg_lower or k in msg_no_accent for k in ['đề kháng', 'de khang', 'vitamin c', 'đẹp da', 'dep da', 'chống lão hóa', 'chong lao hoa', 'miễn dịch', 'mien dich', 'ốm', 'om', 'mệt', 'met']):
+        # e. Tăng đề kháng / Đẹp da / Bổ sung Vitamin C (whole-word để 'ốm' không bắt nhầm 'chôm chôm'/'hôm nay')
+        elif has_phrase(msg_lower, msg_no_accent, [
+            'đề kháng', 'vitamin c', 'đẹp da', 'chống lão hóa', 'miễn dịch',
+            'bị ốm', 'người ốm', 'mới ốm dậy', 'cảm cúm', 'mệt mỏi', 'bị mệt', 'tăng sức đề kháng',
+        ], strict_accent_phrases={'om', 'met'}):
             ai_reply = (
                 "Để tăng cường hệ thống miễn dịch tự nhiên và chăm sóc làn da khỏe khoắn:\n"
                 "1. Cam Sành Hàm Yên & Bưởi Da Xanh: Cung cấp hàm lượng Vitamin C và Bioflavonoid vượt trội, thúc đẩy tăng sinh Collagen tự nhiên và nâng cao hoạt động của bạch cầu.\n"
@@ -1142,8 +1457,39 @@ def process_ai_chat(user, session_id, user_message, request=None):
             )
             intent_detected = "payment_inquiry"
 
+        elif any(k in msg_lower or k in msg_no_accent for k in ['hủy đơn', 'huy don', 'khiếu nại', 'khieu nai', 'hoàn tiền', 'hoan tien', 'trái bị hỏng', 'quả bị hỏng', 'bị dập', 'bi dap', 'bị hư', 'bi hu']):
+            ai_reply = (
+                "Chính sách Hỗ trợ Hủy đơn & Đổi trả / Khiếu nại của FruitFresh:\n"
+                "1. **Hủy đơn hàng**: Quý khách có thể kiểm tra trạng thái đơn tại [Đơn hàng của tôi](/my-orders/). Các đơn ở trạng thái *Chờ xử lý* sẽ được nhân viên bán hàng hỗ trợ hủy nhanh chóng.\n"
+                "2. **Khiếu nại chất lượng / Đổi trả 1-1**: Nếu sản phẩm giao tới bị dập nát hoặc không đạt chất lượng cam kết, quý khách vui lòng chụp ảnh trong vòng **24 giờ** kể từ lúc nhận để được **đổi mới 1-1 hoặc hoàn tiền 100%**.\n\n"
+                "🔗 [Kiểm tra Đơn hàng của tôi](/my-orders/)"
+            )
+            action_html = (
+                '<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                '<a href="/my-orders/" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-3" style="font-size: 11px;">'
+                '<i class="fa-solid fa-box-open me-1"></i>Xem Đơn Hàng Của Tôi</a>'
+                '</div>'
+            )
+            intent_detected = "order_support_complaint"
+
+        elif any(k in msg_lower or k in msg_no_accent for k in [
+            'địa chỉ cửa hàng', 'dia chi cua hang', 'cửa hàng ở đâu', 'cua hang o dau',
+            'shop ở đâu', 'shop o dau', 'mấy giờ mở cửa', 'may gio mo cua',
+            'mở cửa mấy giờ', 'mo cua may gio', 'mấy giờ đóng cửa', 'may gio dong cua',
+            'giờ mở cửa', 'gio mo cua', 'giờ làm việc', 'gio lam viec',
+            'hotline', 'số điện thoại liên hệ', 'liên hệ shop', 'lien he shop'
+        ]):
+            ai_reply = (
+                "Thông tin liên hệ & Giờ phục vụ của **FruitFresh**:\n"
+                "• **Khu vực phục vụ:** Giao hỏa tốc chuỗi lạnh 2 giờ tại nội thành TP. Hồ Chí Minh.\n"
+                "• **Giờ hoạt động:** 07:00 – 21:00 tất cả các ngày trong tuần (kể cả Thứ 7 & Chủ Nhật).\n"
+                "• **Đặt hàng trực tuyến 24/7:** Ngay trên website [Cửa hàng FruitFresh](/) hoặc qua Trợ lý AI.\n"
+                "• **Cam kết chất lượng:** 100% trái cây bảo quản kho lạnh giám sát cảm biến IoT DHT22 chuẩn TCVN."
+            )
+            intent_detected = "store_info"
+
     # =========================================================================
-    # TẦNG 9: CHÀO HỎI & HƯỚNG DẪN MẶC ĐỊNH (chỉ khi là lời chào thật sự)
+    # TẦNG 9: CẢM ƠN / TẠM BIỆT, CHÀO HỎI & TỪ CHỐI NGOÀI PHẠM VI (FALLBACK)
     # =========================================================================
     if not ai_reply:
         role_label = {
@@ -1155,45 +1501,57 @@ def process_ai_chat(user, session_id, user_message, request=None):
             'guest': 'Quý Khách'
         }.get(user_role, 'Quý Khách')
 
-        # Phân biệt: lời chào thật sự vs câu hỏi chưa nhận diện được
-        greeting_patterns = [
-            'xin chào', 'xin chao', 'chào', 'chao', 'hello', 'hi', 'hey',
-            'good morning', 'good afternoon', 'good evening',
-            'chào buổi', 'chao buoi', 'bạn ơi', 'ban oi',
-            'alo', 'a lô', 'hỏi chút', 'hoi chut', 'cho hỏi', 'cho hoi',
-            'trợ lý ơi', 'tro ly oi', 'ai đó giúp', 'giúp tôi', 'giup toi',
-            'bắt đầu', 'bat dau', 'bạn là ai', 'ban la ai', 'bạn biết', 'ban biet',
+        # 9a. Cảm ơn & Tạm biệt
+        gratitude_patterns = [
+            'cảm ơn', 'cam on', 'cám ơn', 'thanks', 'thank you', 'tks', 'ty',
+            'tạm biệt', 'tam biet', 'bye', 'goodbye', 'hẹn gặp lại', 'hen gap lai', 'ok cảm ơn', 'oke cảm ơn'
         ]
-        is_greeting = any(k in msg_lower or k in msg_no_accent for k in greeting_patterns)
-        is_short_message = len(user_message.strip()) <= 20  # Tin nhắn ngắn có thể là chào
-
-        if is_greeting or is_short_message:
-            # Chào hỏi thật sự → trả lời giới thiệu
+        if has_phrase(msg_lower, msg_no_accent, gratitude_patterns):
             ai_reply = (
-                f"Kính chào {role_label}! Tôi là Trợ lý AI FruitFresh – chuyên gia kho lạnh & dinh dưỡng trái cây.\n\n"
-                "Tôi có thể hỗ trợ bạn:\n"
-                "• 🍎 **Tư vấn trái cây**: phù hợp trẻ em, người tiểu đường, giảm cân, tim mạch...\n"
-                "• 🛒 **Đặt hàng nhanh**: 'Thêm 2 kg táo vào giỏ' → tôi tự thêm ngay.\n"
-                "• 📦 **Tra cứu tồn kho & giá**: 'Xoài còn bao nhiêu kg?'\n"
-                "• ❄️ **Bảo quản đúng cách**: 'Bảo quản xoài thế nào?'\n"
-                "• 🌡️ **Giám sát kho IoT**: 'Nhiệt độ kho hiện tại là bao nhiêu?'\n"
-                "• 🚚 **Chính sách giao hàng & thanh toán**\n\n"
-                "Bạn cần tôi giúp gì hôm nay?"
+                f"Dạ không có gì ạ! Rất vui được hỗ trợ {role_label}. "
+                "Nếu cần tư vấn thêm về trái cây tươi, kiểm tra kho lạnh IoT hay đặt hàng nhanh, quý khách cứ nhắn cho tôi bất cứ lúc nào nhé! 🍎"
             )
-            intent_detected = "greeting_with_guide"
+            intent_detected = "gratitude_farewell"
         else:
-            # Câu hỏi không nhận diện được nhưng KHÔNG phải lời chào → trả lời trung thực
-            ai_reply = (
-                "Xin lỗi, tôi chưa hiểu rõ yêu cầu của bạn. Tôi là Trợ lý AI chuyên về:\n"
-                "• Tư vấn trái cây & dinh dưỡng (trẻ em, tiểu đường, giảm cân, tim mạch)\n"
-                "• Đặt hàng nhanh (ví dụ: 'Thêm 2 kg táo vào giỏ')\n"
-                "• Tra cứu giá & tồn kho (ví dụ: 'Xoài còn bao nhiêu?')\n"
-                "• Hướng dẫn bảo quản trái cây tại nhà\n"
-                "• Giám sát nhiệt độ kho lạnh IoT\n"
-                "• Chính sách giao hàng & thanh toán\n\n"
-                "Bạn có thể hỏi lại theo một trong các chủ đề trên không?"
-            )
-            intent_detected = "out_of_scope"
+            # 9b. Chào hỏi thật sự (khớp whole-word để 'hi' không bắt nhầm 'thịt'/'chỉ', KHÔNG dùng len<=20)
+            greeting_patterns = [
+                'xin chào', 'chào bạn', 'chào shop', 'chào ad', 'chào buổi sáng', 'chào buổi chiều', 'chào buổi tối',
+                'chào', 'hello', 'hi', 'hey', 'good morning', 'good afternoon', 'good evening',
+                'alo', 'a lô', 'bạn ơi', 'trợ lý ơi', 'bạn là ai', 'bạn làm được gì', 'bạn biết làm gì', 'hướng dẫn sử dụng',
+            ]
+            is_greeting = bool(has_phrase(msg_lower, msg_no_accent, greeting_patterns, strict_accent_phrases={'chao', 'hi', 'hey', 'ban oi'}))
+
+            if is_greeting:
+                ai_reply = (
+                    f"Kính chào {role_label}! Tôi là Trợ lý AI FruitFresh – chuyên gia kho lạnh & dinh dưỡng trái cây.\n\n"
+                    "Tôi có thể hỗ trợ bạn:\n"
+                    "• 🍎 **Tư vấn trái cây**: phù hợp trẻ em, người tiểu đường, giảm cân, tim mạch...\n"
+                    "• 🛒 **Đặt hàng nhanh**: 'Thêm 2 kg táo vào giỏ' → tôi tự thêm ngay.\n"
+                    "• 📦 **Tra cứu tồn kho, giá & đơn hàng**: 'Xoài còn bao nhiêu kg?', 'Đơn hàng của tôi'\n"
+                    "• ❄️ **Bảo quản đúng cách**: 'Bảo quản xoài thế nào?'\n"
+                    "• 🌡️ **Giám sát kho IoT**: 'Nhiệt độ kho hiện tại là bao nhiêu?'\n"
+                    "• 🚚 **Chính sách giao hàng & thanh toán**\n\n"
+                    "Bạn cần tôi giúp gì hôm nay?"
+                )
+                intent_detected = "greeting_with_guide"
+            else:
+                # 9c. Câu hỏi ngoài phạm vi hoặc chưa rõ ý (trả lời lịch sự, rõ ranh giới phục vụ)
+                ai_reply = (
+                    "Xin lỗi quý khách, tôi chưa hỗ trợ nội dung này hoặc yêu cầu nằm ngoài phạm vi phục vụ của **FruitFresh**.\n\n"
+                    "Tôi là Trợ lý AI chuyên về **trái cây tươi & giám sát kho lạnh IoT**, có thể giúp quý khách:\n"
+                    "• Xem danh mục & giá trái cây đang bán (vd: *'Cửa hàng bán những loại trái cây nào?'*)\n"
+                    "• Tư vấn dinh dưỡng & cách bảo quản (vd: *'Trái cây nào tốt cho người tiểu đường?'*)\n"
+                    "• Đặt hàng nhanh vào giỏ (vd: *'Thêm 2 kg Táo Envy vào giỏ'*)\n"
+                    "• Tra cứu đơn hàng & giám sát nhiệt độ kho lạnh IoT (vd: *'Nhiệt độ kho hiện tại?'*)\n\n"
+                    "Quý khách vui lòng đặt câu hỏi thuộc các chủ đề trên để tôi hỗ trợ chính xác nhất nhé!"
+                )
+                action_html = (
+                    '<div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2">'
+                    '<a href="/" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-2" style="font-size: 11px;">'
+                    '<i class="fa-solid fa-store me-1"></i>Xem Cửa Hàng Trái Cây</a>'
+                    '</div>'
+                )
+                intent_detected = "out_of_scope"
 
     # Ghi nhận phản hồi vào ChatHistory phục vụ Audit Trail và ngữ cảnh tiếp nối
     ChatHistory.objects.create(
