@@ -60,6 +60,7 @@ urlpatterns = [
     path("warehouse/export/inventory-excel/", views.export_inventory_excel, name="export_inventory_excel"),
     path("sales/export/orders-excel/", views.export_sales_excel, name="export_sales_excel"),
     path("iot/export/telemetry-excel/", views.export_iot_telemetry_excel, name="export_iot_telemetry_excel"),
+    path("iot/export/telemetry-pdf/", views.export_iot_telemetry_pdf, name="export_iot_telemetry_pdf"),
     path("order/<str:order_code>/invoice/", views.print_order_invoice, name="print_order_invoice"),
 
     # Mobile App Flutter Native REST API

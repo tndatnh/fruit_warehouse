@@ -50,15 +50,12 @@
             <a href="{% url 'export_iot_telemetry_excel' %}" class="btn btn-success fw-bold px-3 py-2 rounded-3 shadow-sm">
                 <i class="fa-solid fa-file-excel me-1"></i> Xuất Nhật Ký IoT (Excel)
             </a>
-            <button class="btn btn-warning fw-bold px-3 py-2 rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#simulatorModal">
-                <i class="fa-solid fa-sliders me-1"></i> Bộ Giả Lập IoT (Simulator)
-            </button>
+            <a href="{% url 'export_iot_telemetry_pdf' %}" target="_blank" class="btn btn-danger fw-bold px-3 py-2 rounded-3 shadow-sm">
+                <i class="fa-solid fa-file-pdf me-1"></i> Xuất Báo Cáo IoT (PDF)
+            </a>
             <button id="btnTestTelegram" class="btn btn-outline-danger fw-semibold px-3 py-2 rounded-3 shadow-sm">
                 <i class="fa-brands fa-telegram me-1"></i> Test Bot Telegram
             </button>
-            <a href="/iot/firmware/code/" target="_blank" class="btn btn-outline-secondary fw-semibold px-3 py-2 rounded-3" data-bs-toggle="modal" data-bs-target="#firmwareModal">
-                <i class="fa-solid fa-code me-1"></i> Code ESP32 (Wokwi)
-            </a>
         </div>
     </div>
 

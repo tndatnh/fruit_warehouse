@@ -1795,6 +1795,32 @@ def export_iot_telemetry_excel(request):
 
 
 @login_required
+def export_iot_telemetry_pdf(request):
+    """Xuất Báo cáo Giám sát Chuỗi lạnh IoT & Cảnh báo sự cố dạng PDF chuẩn A4."""
+    if hasattr(request.user, 'profile') and request.user.profile.role not in ['iot_tech', 'admin', 'warehouse']:
+        messages.error(request, "Bạn không có quyền xuất báo cáo giám sát IoT.")
+        return redirect('home')
+
+    from .iot_pdf_report import generate_iot_report_pdf
+
+    pdf_bytes = generate_iot_report_pdf(request.user)
+
+    ActivityLog.objects.create(
+        user=request.user,
+        action='EXPORT_IOT_PDF',
+        target_table='SensorData',
+        target_id=0,
+        description=f"Người dùng {request.user.username} đã xuất Báo cáo Giám sát IoT (PDF).",
+        ip_address=request.META.get('REMOTE_ADDR')
+    )
+
+    today = timezone.localtime(timezone.now()).date()
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'inline; filename="Bao_Cao_IoT_Kho_Lanh_{today.strftime("%Y%m%d")}.pdf"'
+    return response
+
+
+@login_required
 def print_order_invoice(request, order_code):
     """In Hóa đơn bán hàng / Phiếu đóng gói giao hàng chuẩn A4/A5."""
     order = get_object_or_404(Order.objects.select_related('customer').prefetch_related('items__fruit'), order_code=order_code)
