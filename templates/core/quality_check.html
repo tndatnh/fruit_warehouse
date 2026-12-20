@@ -1,0 +1,259 @@
+{% extends 'core/base.html' %}
+
+{% block title %}Kiểm Định Chất Lượng Ảnh Trái Cây (AI Vision HSV) - FruitFresh{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-3 border-bottom">
+        <div>
+            <span class="badge bg-info text-dark px-3 py-2 rounded-pill fw-bold mb-2">
+                <i class="fa-solid fa-camera-retro me-1"></i> AI VISION – PHÂN TÍCH MÀU SẮC HSV
+            </span>
+            <h2 class="fw-bold mb-1">Kiểm Định & Phân Loại Trái Cây Qua Hình Ảnh</h2>
+            <p class="text-muted small mb-0">
+                Phân tích sắc tố vỏ trên không gian màu HSV (Pillow + NumPy), tự động khoanh vùng đối tượng, phân loại Hạng 1 / 2 / 3 & đề xuất bảo quản chuẩn TCVN.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3 mt-md-0">
+            <a href="{% url 'warehouse_dashboard' %}" class="btn btn-outline-secondary fw-semibold px-3 py-2 rounded-3">
+                <i class="fa-solid fa-boxes-packing me-1"></i> Bảng Thủ Kho
+            </a>
+            <a href="{% url 'iot_dashboard' %}" class="btn btn-outline-primary fw-semibold px-3 py-2 rounded-3">
+                <i class="fa-solid fa-microchip me-1"></i> Giám Sát IoT
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <!-- Form Upload / Camera -->
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm rounded-4 h-100 bg-white">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h5 class="fw-bold mb-0"><i class="fa-solid fa-upload text-success me-2"></i>Tải / Chụp Ảnh Mẫu Trái Cây</h5>
+                </div>
+                <div class="card-body p-4">
+                    <form method="POST" enctype="multipart/form-data" id="qualityForm">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">1. Chọn Lô hàng cần kiểm định <span class="text-muted fw-normal">(Tùy chọn)</span></label>
+                            <select name="batch_id" id="batchSelect" class="form-select rounded-3">
+                                <option value="">-- Kiểm định mẫu rời (chọn loại quả bên dưới) --</option>
+                                {% for b in batches %}
+                                <option value="{{ b.id }}" data-fruit="{{ b.fruit.id }}" {% if selected_batch_id == b.id %}selected{% endif %}>
+                                    [{{ b.batch_code }}] {{ b.fruit.name }} (HSD: {{ b.expiry_date|date:"d/m/Y" }})
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">2. Loại trái cây <span class="text-danger">*</span></label>
+                            <select name="fruit_id" id="fruitSelect" class="form-select rounded-3" required>
+                                {% for f in fruits %}
+                                <option value="{{ f.id }}" {% if selected_fruit_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">3. Chọn ảnh hoặc Chụp từ Camera <span class="text-danger">*</span></label>
+                            <input type="file" name="fruit_image" id="fruitImageInput" class="form-control rounded-3" accept="image/*" required>
+                            <div class="form-text small">
+                                Mẹo đo chuẩn nhất: đặt 1–3 quả mẫu lên nền sáng trơn (giấy trắng/bàn sáng), ánh sáng đều, không rung mờ.
+                            </div>
+                        </div>
+
+                        <div id="previewBox" class="mb-3 text-center d-none">
+                            <img id="previewImg" src="" alt="Preview" class="img-fluid rounded-3 border shadow-sm" style="max-height: 210px; object-fit: contain;">
+                        </div>
+
+                        <button type="submit" class="btn btn-success w-100 fw-bold py-2 rounded-3 shadow-sm">
+                            <i class="fa-solid fa-wand-magic-sparkles me-2"></i>Phân Tích Màu Sắc HSV & Phân Loại Ngay
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Result Panel -->
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm rounded-4 h-100 bg-white">
+                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold mb-0"><i class="fa-solid fa-microscope text-primary me-2"></i>Kết Quả Phân Tích AI Vision</h5>
+                    {% if result %}
+                        {% if result.grade == 'grade_1' %}
+                            <span class="badge bg-success px-3 py-2 rounded-pill fs-6">{{ result.get_grade_display }}</span>
+                        {% elif result.grade == 'grade_2' %}
+                            <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fs-6">{{ result.get_grade_display }}</span>
+                        {% else %}
+                            <span class="badge bg-danger px-3 py-2 rounded-pill fs-6">{{ result.get_grade_display }}</span>
+                        {% endif %}
+                    {% endif %}
+                </div>
+                <div class="card-body p-4">
+                    {% if result %}
+                    <div class="row g-3 align-items-center mb-3">
+                        <div class="col-md-5 text-center">
+                            {% if result.annotated_image %}
+                            <img src="{{ result.annotated_image.url }}" alt="Ảnh đã khoanh vùng phân tích" class="img-fluid rounded-3 border shadow-sm" style="max-height: 240px; object-fit: contain;">
+                            <div class="small text-muted mt-1">Ảnh khoanh vùng tự động & đánh dấu vết thâm</div>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-7">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="fw-bold text-dark fs-5">{{ result.fruit.name }}</span>
+                                <span class="fw-bold fs-4 {% if result.freshness_score >= 80 %}text-success{% elif result.freshness_score >= 58 %}text-warning{% else %}text-danger{% endif %}">
+                                    {{ result.freshness_score }}/100 điểm
+                                </span>
+                            </div>
+                            <p class="small fw-semibold text-secondary mb-3">
+                                <i class="fa-solid fa-circle-info me-1 text-primary"></i>{{ result.ripeness_label }}
+                            </p>
+
+                            <!-- 4 HSV Color Bars -->
+                            <div class="mb-2">
+                                <div class="d-flex justify-content-between small">
+                                    <span>Xanh lục (Tươi / Ương)</span><strong>{{ result.green_pct }}%</strong>
+                                </div>
+                                <div class="progress" style="height: 8px;">
+                                    <div class="progress-bar bg-success" style="width: {{ result.green_pct }}%"></div>
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <div class="d-flex justify-content-between small">
+                                    <span>Vàng – Cam (Chín ngọt)</span><strong>{{ result.yellow_orange_pct }}%</strong>
+                                </div>
+                                <div class="progress" style="height: 8px;">
+                                    <div class="progress-bar bg-warning" style="width: {{ result.yellow_orange_pct }}%"></div>
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <div class="d-flex justify-content-between small">
+                                    <span>Đỏ tươi (Chín mọng)</span><strong>{{ result.red_pct }}%</strong>
+                                </div>
+                                <div class="progress" style="height: 8px;">
+                                    <div class="progress-bar" style="width: {{ result.red_pct }}%; background-color: #e11d48;"></div>
+                                </div>
+                            </div>
+                            <div class="mb-1">
+                                <div class="d-flex justify-content-between small text-danger fw-bold">
+                                    <span>Nâu xỉn / Đen thâm (Dập úng – Tổn thương lạnh)</span><strong>{{ result.defect_pct }}%</strong>
+                                </div>
+                                <div class="progress" style="height: 10px;">
+                                    <div class="progress-bar bg-danger" style="width: {{ result.defect_pct }}%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Preservation Advice -->
+                    <div class="alert {% if result.grade == 'grade_1' %}alert-success{% elif result.grade == 'grade_2' %}alert-warning{% else %}alert-danger{% endif %} rounded-3 mb-0">
+                        <div class="fw-bold mb-1"><i class="fa-solid fa-snowflake me-1"></i>Đề xuất bảo quản & Xử lý kho (chuẩn TCVN):</div>
+                        <div class="small">{{ result.preservation_advice }}</div>
+                        {% if result.grade != 'grade_1' %}
+                        <div class="mt-2">
+                            <a href="{% url 'warehouse_scan' %}" class="btn btn-sm btn-dark rounded-pill px-3">
+                                <i class="fa-solid fa-qrcode me-1"></i>Mở Quét QR Xuất FEFO / Hủy Hư Hỏng
+                            </a>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <div class="text-center py-5 text-muted">
+                        <i class="fa-solid fa-apple-whole fa-3x text-success opacity-50 mb-3"></i>
+                        <h6 class="fw-bold text-dark">Chưa có ảnh kiểm định</h6>
+                        <p class="small mb-0">Hãy chọn loại trái cây và tải ảnh mẫu ở khung bên trái để hệ thống phân tích sắc tố HSV, chấm điểm độ tươi và gợi ý phương án bảo quản.</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- History Table -->
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
+        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0"><i class="fa-solid fa-clock-rotate-left text-primary me-2"></i>Lịch Sử Kiểm Định Hình Ảnh Gần Nhất</h5>
+            <span class="badge bg-light text-dark border">{{ history|length }} mẫu gần nhất</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Ảnh phân tích</th>
+                        <th>Lô / Trái cây</th>
+                        <th class="text-center">Vết thâm (%)</th>
+                        <th class="text-center">Độ tươi</th>
+                        <th class="text-center">Phân loại</th>
+                        <th>Tình trạng & Khuyến nghị</th>
+                        <th>Thời gian</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in history %}
+                    <tr>
+                        <td>
+                            {% if item.annotated_image %}
+                            <a href="{{ item.annotated_image.url }}" target="_blank">
+                                <img src="{{ item.annotated_image.url }}" alt="Ảnh" class="rounded border" style="width: 58px; height: 58px; object-fit: cover;">
+                            </a>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="fw-bold text-dark">{{ item.fruit.name }}</div>
+                            <small class="text-muted">{% if item.batch %}Lô: {{ item.batch.batch_code }}{% else %}Mẫu kiểm định rời{% endif %}</small>
+                        </td>
+                        <td class="text-center fw-bold {% if item.defect_pct >= 14 %}text-danger{% elif item.defect_pct >= 6 %}text-warning{% else %}text-success{% endif %}">
+                            {{ item.defect_pct }}%
+                        </td>
+                        <td class="text-center fw-bold">{{ item.freshness_score }}/100</td>
+                        <td class="text-center">
+                            {% if item.grade == 'grade_1' %}
+                                <span class="badge bg-success rounded-pill">Loại 1</span>
+                            {% elif item.grade == 'grade_2' %}
+                                <span class="badge bg-warning text-dark rounded-pill">Loại 2 (FEFO)</span>
+                            {% else %}
+                                <span class="badge bg-danger rounded-pill">Loại 3 (Cách ly)</span>
+                            {% endif %}
+                        </td>
+                        <td style="max-width: 300px;"><small>{{ item.ripeness_label }}</small></td>
+                        <td>
+                            <small class="text-muted d-block">{{ item.created_at|date:"d/m/Y H:i" }}</small>
+                            <small class="text-secondary">{{ item.inspector.username|default:"Hệ thống" }}</small>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-muted">Chưa có bản ghi kiểm định ảnh nào.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('batchSelect').addEventListener('change', function() {
+    const opt = this.options[this.selectedIndex];
+    const fruitId = opt.getAttribute('data-fruit');
+    if (fruitId) {
+        document.getElementById('fruitSelect').value = fruitId;
+    }
+});
+
+document.getElementById('fruitImageInput').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+        document.getElementById('previewImg').src = ev.target.result;
+        document.getElementById('previewBox').classList.remove('d-none');
+    };
+    reader.readAsDataURL(file);
+});
+</script>
+{% endblock %}

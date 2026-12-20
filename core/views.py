@@ -33,7 +33,7 @@ from django.core.files.base import ContentFile
 from .models import (
     Fruit, Category, StorageZone, Sensor, Batch,
     Order, OrderDetail, Profile, ActivityLog, CartItem,
-    SensorData, Threshold, AlertLog, ChatHistory
+    SensorData, Threshold, AlertLog, ChatHistory, QualityInspection
 )
 from .vnpay_utils import create_vnpay_payment_url, verify_vnpay_response
 from .telegram_utils import send_telegram_alert
@@ -1818,6 +1818,83 @@ def export_iot_telemetry_pdf(request):
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     response['Content-Disposition'] = f'inline; filename="Bao_Cao_IoT_Kho_Lanh_{today.strftime("%Y%m%d")}.pdf"'
     return response
+
+
+@login_required
+def warehouse_quality_check(request):
+    """Kiểm định & Phân loại chất lượng trái cây qua hình ảnh (AI Vision HSV – Pillow + NumPy)."""
+    if not check_user_role(request.user, ['warehouse', 'iot_tech', 'admin']):
+        messages.error(request, "Bạn không có quyền truy cập chức năng Kiểm định ảnh trái cây.")
+        return redirect('home')
+
+    fruits = Fruit.objects.filter(is_active=True).order_by('name')
+    batches = Batch.objects.filter(status='in_stock').select_related('fruit').order_by('expiry_date')
+    result = None
+    selected_fruit_id = None
+    selected_batch_id = None
+
+    if request.method == 'POST' and request.FILES.get('fruit_image'):
+        fruit_id = request.POST.get('fruit_id')
+        batch_id = request.POST.get('batch_id') or None
+        uploaded_file = request.FILES['fruit_image']
+
+        fruit = get_object_or_404(Fruit, id=fruit_id)
+        selected_fruit_id = fruit.id
+        batch = None
+        if batch_id:
+            batch = Batch.objects.filter(id=batch_id).first()
+            if batch:
+                selected_batch_id = batch.id
+
+        try:
+            from .fruit_vision import analyze_fruit_image
+
+            analysis = analyze_fruit_image(uploaded_file, fruit.name)
+            uploaded_file.seek(0)
+
+            inspection = QualityInspection.objects.create(
+                batch=batch,
+                fruit=fruit,
+                inspector=request.user,
+                image=uploaded_file,
+                green_pct=analysis['green_pct'],
+                yellow_orange_pct=analysis['yellow_orange_pct'],
+                red_pct=analysis['red_pct'],
+                defect_pct=analysis['defect_pct'],
+                freshness_score=analysis['freshness_score'],
+                grade=analysis['grade'],
+                ripeness_label=analysis['ripeness_label'],
+                preservation_advice=analysis['preservation_advice'],
+            )
+            ann_name = f"annotated_{inspection.id}_{uuid.uuid4().hex[:6]}.jpg"
+            inspection.annotated_image.save(ann_name, ContentFile(analysis['annotated_bytes']), save=True)
+
+            ActivityLog.objects.create(
+                user=request.user,
+                action='QUALITY_INSPECTION',
+                target_table='QualityInspection',
+                target_id=inspection.id,
+                description=(
+                    f"Kiểm định ảnh {fruit.name}"
+                    f"{f' (Lô {batch.batch_code})' if batch else ''}: "
+                    f"{inspection.get_grade_display()} ({inspection.freshness_score}/100đ, thâm {inspection.defect_pct}%)."
+                ),
+                ip_address=request.META.get('REMOTE_ADDR'),
+            )
+            result = inspection
+            messages.success(request, f"Đã phân tích hoàn tất: {inspection.get_grade_display()} ({inspection.freshness_score}/100 điểm).")
+        except Exception as e:
+            messages.error(request, f"Không thể phân tích ảnh: {e}")
+
+    history = QualityInspection.objects.select_related('fruit', 'batch', 'inspector').order_by('-created_at')[:12]
+    return render(request, 'core/quality_check.html', {
+        'fruits': fruits,
+        'batches': batches,
+        'result': result,
+        'history': history,
+        'selected_fruit_id': selected_fruit_id,
+        'selected_batch_id': selected_batch_id,
+    })
 
 
 @login_required

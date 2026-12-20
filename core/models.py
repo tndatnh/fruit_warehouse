@@ -422,3 +422,47 @@ class ActivityLog(models.Model):
 
     def __str__(self):
         return f"[{self.action}] {self.description[:50]}..."
+
+
+# ===========================================================
+# 15. KIỂM ĐỊNH CHẤT LƯỢNG TRÁI CÂY BẰNG HÌNH ẢNH (AI VISION HSV)
+# ===========================================================
+class QualityInspection(models.Model):
+    GRADE_CHOICES = (
+        ('grade_1', 'Loại 1 – Tươi đạt chuẩn'),
+        ('grade_2', 'Loại 2 – Chín rộ / Ưu tiên FEFO'),
+        ('grade_3', 'Loại 3 – Dập úng / Cần cách ly'),
+    )
+    batch = models.ForeignKey(
+        Batch, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='quality_inspections', verbose_name='Lô hàng kiểm định'
+    )
+    fruit = models.ForeignKey(
+        Fruit, on_delete=models.CASCADE,
+        related_name='quality_inspections', verbose_name='Loại trái cây'
+    )
+    inspector = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='quality_inspections', verbose_name='Người kiểm định'
+    )
+    image = models.ImageField('Ảnh mẫu gốc', upload_to='quality_checks/raw/')
+    annotated_image = models.ImageField('Ảnh phân tích khoanh vùng', upload_to='quality_checks/annotated/', blank=True, null=True)
+    green_pct = models.FloatField('% Xanh lục', default=0.0)
+    yellow_orange_pct = models.FloatField('% Vàng – Cam', default=0.0)
+    red_pct = models.FloatField('% Đỏ tươi', default=0.0)
+    defect_pct = models.FloatField('% Vết thâm / Dập úng', default=0.0)
+    freshness_score = models.IntegerField('Điểm độ tươi (0-100)', default=100)
+    grade = models.CharField('Phân loại', max_length=20, choices=GRADE_CHOICES, default='grade_1')
+    ripeness_label = models.CharField('Tình trạng sinh lý', max_length=150, blank=True)
+    preservation_advice = models.TextField('Khuyến nghị bảo quản (TCVN)', blank=True)
+    created_at = models.DateTimeField('Thời điểm kiểm định', default=timezone.now, db_index=True)
+
+    class Meta:
+        db_table = 'QualityInspection'
+        verbose_name = 'Kiểm định ảnh trái cây'
+        verbose_name_plural = 'Lịch sử kiểm định ảnh (AI Vision)'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        b_code = self.batch.batch_code if self.batch else 'Mẫu rời'
+        return f"[{self.get_grade_display()}] {self.fruit.name} ({b_code}) - {self.freshness_score}đ"

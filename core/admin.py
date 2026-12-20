@@ -9,7 +9,7 @@ from .models import (
     Profile, StorageZone, Category, Fruit,
     Sensor, Threshold, SensorData, Batch,
     Order, OrderDetail, ChatHistory, CartItem,
-    AlertLog, ActivityLog
+    AlertLog, ActivityLog, QualityInspection
 )
 
 # Custom Admin Site Header
@@ -161,3 +161,11 @@ class ActivityLogAdmin(admin.ModelAdmin):
     list_display = ('created_at', 'user', 'action', 'target_table', 'description', 'ip_address')
     list_filter = ('action', 'target_table')
     search_fields = ('description', 'action')
+
+
+@admin.register(QualityInspection)
+class QualityInspectionAdmin(admin.ModelAdmin):
+    list_display = ('fruit', 'batch', 'grade', 'freshness_score', 'defect_pct', 'inspector', 'created_at')
+    list_filter = ('grade', 'fruit')
+    search_fields = ('fruit__name', 'batch__batch_code', 'ripeness_label')
+    readonly_fields = ('created_at',)

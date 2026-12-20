@@ -29,6 +29,7 @@ urlpatterns = [
     path("warehouse/api/confirm-inbound/", views.api_confirm_inbound, name="api_confirm_inbound"),
     path("warehouse/api/confirm-outbound/", views.api_confirm_outbound, name="api_confirm_outbound"),
     path("warehouse/import-excel/", views.warehouse_import_excel, name="warehouse_import_excel"),
+    path("warehouse/quality-check/", views.warehouse_quality_check, name="warehouse_quality_check"),
     path("warehouse/batch/<int:batch_id>/print/", views.warehouse_print_qr, name="warehouse_print_qr"),
     path("warehouse/batches/print/", views.warehouse_print_all_qr, name="warehouse_print_all_qr"),
 
