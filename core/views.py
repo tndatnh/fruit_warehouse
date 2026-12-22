@@ -393,6 +393,7 @@ def api_iot_telemetry(request):
     threshold = getattr(zone, 'threshold', None)
     alert_triggered = False
     alert_type = None
+    telegram_sent = False
 
     if threshold:
         if temperature > threshold.max_temperature:
@@ -409,7 +410,7 @@ def api_iot_telemetry(request):
             alert_triggered = True
 
         if alert_triggered:
-            send_telegram_alert(zone, sensor, temperature, humidity, alert_type)
+            telegram_sent = send_telegram_alert(zone, sensor, temperature, humidity, alert_type)
 
     return JsonResponse({
         'success': True,
@@ -420,6 +421,8 @@ def api_iot_telemetry(request):
         'humidity': humidity,
         'alert_triggered': alert_triggered,
         'alert_type': alert_type,
+        'telegram_sent': telegram_sent,
+        'cooldown_active': bool(alert_triggered and not telegram_sent),
         'recorded_at': timezone.localtime(sensor_record.recorded_at).strftime('%H:%M:%S %d/%m/%Y'),
     })
 
@@ -525,7 +528,8 @@ def api_test_telegram(request):
         sensor=sensor,
         temperature=zone.target_temperature + 5,
         humidity=zone.target_humidity - 15,
-        alert_type='over_temp'
+        alert_type='over_temp',
+        bypass_cooldown=True
     )
 
     return JsonResponse({

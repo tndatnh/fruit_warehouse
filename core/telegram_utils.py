@@ -3,23 +3,35 @@ Tiện ích gửi thông báo cảnh báo tự động qua Telegram Bot API
 Phục vụ giám sát môi trường kho lạnh IoT thời gian thực.
 """
 
+from datetime import timedelta
 import requests
 from django.conf import settings
 from django.utils import timezone
 from .models import AlertLog, ActivityLog
 
 
-def send_telegram_alert(storage_zone, sensor, temperature, humidity, alert_type):
+def send_telegram_alert(storage_zone, sensor, temperature, humidity, alert_type, bypass_cooldown=False):
     """
     Gửi tin nhắn cảnh báo đến nhóm/kênh Telegram của Kỹ thuật viên & Quản lý kho.
+    Tích hợp cửa sổ chống spam (Cooldown) mặc định 30 giây theo từng buồng kho & loại vi phạm.
     
     :param storage_zone: Đối tượng StorageZone
     :param sensor: Đối tượng Sensor
     :param temperature: Nhiệt độ đo được (°C)
     :param humidity: Độ ẩm đo được (%)
     :param alert_type: 'over_temp' | 'under_temp' | 'over_humidity' | 'under_humidity'
-    :return: True nếu gửi thành công, False nếu thất bại
+    :param bypass_cooldown: True khi kỹ thuật viên bấm nút Test thủ công
+    :return: True nếu gửi thành công, False nếu đang trong thời gian cooldown hoặc thất bại
     """
+    cooldown_seconds = int(getattr(settings, 'IOT_ALERT_COOLDOWN_SECONDS', 30))
+    if not bypass_cooldown and cooldown_seconds > 0:
+        cutoff = timezone.now() - timedelta(seconds=cooldown_seconds)
+        if AlertLog.objects.filter(
+            storage_zone=storage_zone,
+            alert_type=alert_type,
+            created_at__gte=cutoff,
+        ).exists():
+            return False
     bot_token = getattr(settings, 'TELEGRAM_BOT_TOKEN', '7891234567:AAExampleTokenForDemo')
     chat_id = getattr(settings, 'TELEGRAM_CHAT_ID', '-1001234567890')
 
